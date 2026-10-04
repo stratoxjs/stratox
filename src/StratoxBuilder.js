@@ -260,7 +260,7 @@ export default class StratoxBuilder {
               const childName = hasOwnName ? arr.name : name;
               const fk = (nestedNames) ? `${nj},${nk},${childName}` : childName;
               fields[fk] = (nestedNames && hasOwnName) ? { ...arr, name: fk } : arr;
-              o += inst.#html(fields, false, true);
+              o += inst.#html(fields, true);
               fields = {};
             });
           }
@@ -353,13 +353,12 @@ export default class StratoxBuilder {
    * @param  {boolean} nested  True for the fields of a group row; the styles are then left to the outer call
    * @return {string}
    */
-  #html(fields, formatData, nested = false) {
+  #html(fields, nested = false) {
     let build = '';
     if (fields) {
-      Object.entries(fields).forEach(([name, data]) => {
-        this.data = data;
-        this.name = (typeof this.data?.name === 'string') ? this.data.name : name;
-        build += this.#build(formatData);
+      Object.entries(fields).forEach(([key, data]) => {
+        this.#loadField(key, data);
+        build += this.#build();
       });
 
       // Only the outer call writes the style block, so a group does not repeat it (audit F18)
@@ -376,12 +375,17 @@ export default class StratoxBuilder {
   }
 
   /**
-   * Put things together
+   * Make the builder hold the field to render next. One builder renders every field, so its
+   * public field state (data, name, value, label, description, attr, conAttr, fields, config,
+   * hasFields, nameJoin, nameSplit) always belongs to the current field. Field methods read it
+   * through `this`, synchronously: a group's children replace it (see groupFactory()).
+   * @param  {string} key   The field key; data.name replaces it
+   * @param  {object} data  The field definition or StratoxItem
    * @return {void}
    */
-  #build(formatData) {
-    // Set some defaults
-    const inst = this;
+  #loadField(key, data) {
+    this.data = data;
+    this.name = (typeof this.data?.name === 'string') ? this.data.name : key;
     // The setters accept numbers, so numbers render as text too (audit F21)
     this.value = this.#textOrEmpty(this.data.value);
     this.label = this.#textOrEmpty(this.data.label);
@@ -395,11 +399,17 @@ export default class StratoxBuilder {
     Object.assign(this.configList, this.config);
     this.#buildFieldNames();
     this.attr['data-name'] = this.nameJoin;
+    // A value from setValues() replaces the field's own value
+    this.#padFieldValues();
+  }
 
-    const val = this.#padFieldValues();
+  /**
+   * Render the current field (see #loadField()) with its component or field method
+   * @return {string}
+   */
+  #build() {
     const fn = this.getComponent(this.data.type);
     let out;
-    let formatedData;
     if ((typeof this[this.data.type] === 'function') || fn) {
       const helper = this.#getHelper();
       if (typeof fn === 'function') {
@@ -418,12 +428,12 @@ export default class StratoxBuilder {
               context: this,
               update: (...updArgs) => {
                 if (typeof updArgs[0] === 'object') {
-                  inst.view.update(inst.name, ...updArgs);
+                  this.view.update(this.name, ...updArgs);
                 } else {
-                  inst.view.update(...updArgs);
+                  this.view.update(...updArgs);
                 }
               },
-              view: inst.view,
+              view: this.view,
               html,
               raw,
               escape,

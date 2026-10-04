@@ -249,6 +249,38 @@ describe('component arguments', () => {
     expect(output).toBe('');
     expect(errors.map((error) => error.message)).toEqual(['component failed']);
   });
+
+  test('the update argument with an object merges it into the component\'s data and renders again', () => {
+    let updateArg;
+    function UpdateArgOnly({ props, update }) {
+      updateArg = update;
+      return `n=${props.n}`;
+    }
+    const stratox = new Stratox();
+    stratox.view(UpdateArgOnly, { n: 1 });
+    stratox.execute();
+
+    updateArg({ n: 2 });
+
+    expect(stratox.getResponse()).toBe('n=2');
+  });
+
+  test('the update argument of the first of two components updates the second one (audit stratox F44)', () => {
+    let firstUpdate;
+    function UpdateArgFirst({ props, update }) {
+      firstUpdate = update;
+      return `first=${props.n}`;
+    }
+    function UpdateArgSecond({ props }) { return ` second=${props.n}`; }
+    const stratox = new Stratox();
+    stratox.view(UpdateArgFirst, { n: 1 });
+    stratox.view(UpdateArgSecond, { n: 1 });
+    stratox.execute();
+
+    firstUpdate({ n: 2 });
+
+    expect(stratox.getResponse()).toBe('first=1 second=2');
+  });
 });
 
 describe('update', () => {

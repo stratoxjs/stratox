@@ -47,11 +47,11 @@ export default class Stratox {
 
   #container;
 
-  #ivt;
+  #insertTimer;
 
   #timestamp;
 
-  #prop = false;
+  #recentlyInserted = false;
 
   #done;
 
@@ -744,7 +744,7 @@ export default class Stratox {
 
     this.#observer.listener().notify();
     // The first update after execute() writes at once (see insertHtml())
-    this.#prop = false;
+    this.#recentlyInserted = false;
 
     if (typeof call === 'function') {
       call.apply(this, [this.#observer]);
@@ -966,15 +966,15 @@ export default class Stratox {
    */
   insertHtml() {
     const inst = this;
-    if (Stratox.#isPropagationProtected() === false || !inst.#prop) {
-      inst.#prop = true;
+    if (Stratox.#isPropagationProtected() === false || !inst.#recentlyInserted) {
+      inst.#recentlyInserted = true;
       inst.html(inst.#response);
     } else {
       // DOM Propagation protection
       // Will be triggered if same DOM el is trigger consequently
-      if (inst.#ivt !== undefined) clearTimeout(inst.#ivt);
-      inst.#ivt = setTimeout(() => {
-        inst.#prop = false;
+      if (inst.#insertTimer !== undefined) clearTimeout(inst.#insertTimer);
+      inst.#insertTimer = setTimeout(() => {
+        inst.#recentlyInserted = false;
         inst.html(inst.#response);
       }, 0);
     }

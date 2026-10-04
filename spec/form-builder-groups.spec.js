@@ -274,3 +274,28 @@ describe('controls', () => {
     expect(output).not.toContain('wa-field-group');
   });
 });
+
+describe('the builder state around a group', () => {
+  // One builder renders every field, so a group's children overwrite its field state (guide: form-builder.md)
+  test('a field method that reads this after groupFactory gets the last child\'s state (guard, roadmap 4.4)', () => {
+    const seen = [];
+    class RecordingTemplate extends StratoxTemplate {
+      recordingGroup() {
+        seen.push([this.name, this.label]);
+        this.groupFactory(() => {});
+        seen.push([this.name, this.label]);
+        return '';
+      }
+    }
+    Stratox.setConfigs({ handlers: { ...handlers, fields: RecordingTemplate } });
+    try {
+      render((form) => form.form('rows').setType('recordingGroup').setLabel('Rows')
+        .setFields(rowFields)
+        .setConfig({ nestedNames: true }));
+    } finally {
+      Stratox.setConfigs({ handlers: { ...handlers, fields: StratoxTemplate } });
+    }
+
+    expect(seen).toEqual([['rows', 'Rows'], ['rows[0][body]', '']]);
+  });
+});

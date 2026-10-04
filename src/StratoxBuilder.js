@@ -12,6 +12,10 @@ import {
   html, raw, escape, SafeHtml,
 } from './StratoxHtml.js';
 
+// The icons of a group's add and delete buttons
+const ADD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M16 2 L16 30 M2 16 L30 16" /></svg>';
+const DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M2 30 L30 2 M30 30 L2 2" /></svg>';
+
 export default class StratoxBuilder {
   static factory = {};
 
@@ -218,64 +222,54 @@ export default class StratoxBuilder {
 
   /**
    * Used to create group fields
-   * @param  {Function} callback   Factory
+   * @param  {Function} callback   Gets the HTML of each row and its [index, value] entry
    * @return {string}
    */
   groupFactory(callback, builder) {
     this.#hasGroupEvents = true;
 
-    let out = '';
-    let fields = {};
-    const inst = this;
-    let nk = 0;
-    const nj = inst.nameJoin;
-    const cloneFields = { ...inst.fields };
-    const length = this.getValueLength(1);
+    // Rendering a row's fields replaces the builder's field state with theirs (see #loadField()),
+    // so read the group's own state first
+    const groupName = this.nameJoin;
+    const groupFields = { ...this.fields };
+    const rowCount = this.getValueLength(1);
     const { config } = this;
 
     if (!this.view.isArray(this.value)) {
       this.value = Array('');
     }
 
-    if (typeof this.value === 'object') {
-      // Using map to create the output and then join it
-      out += Object.entries(this.value)
-        .map((a, k) => {
-          let o = '';
-          const btnIndex = inst.index;
-          const nestedNames = (config.nestedNames !== undefined && config.nestedNames === true);
+    return Object.entries(this.value)
+      .map((entry, rowIndex) => {
+        // The index counts on over the fields of the rows before this one
+        const buttonData = `data-name="${groupName}" data-key="${this.key}" data-index="${this.index}" data-position="${rowIndex}"`;
+        const nestedNames = (config.nestedNames === true);
+        let row = '';
 
-          if (config.controls !== undefined && config.controls === true) {
-            o += `<div class="group relative card-3 mb-15 rounded border border-primary" data-length="${length}">`;
-            if (length > 1) {
-              o += `<a class="wa-field-group-delete-btn form-group-icon inline-block pad right-0 top-0 absolute z-10" data-name="${nj}" data-key="${inst.key}" data-index="${btnIndex}" data-position="${k}" href="#"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M2 30 L30 2 M30 30 L2 2" /></svg></a>`;
-            }
-            o += `<a class="wa-field-group-btn form-group-icon before inline-block pad top-0 left-1/2 -translate-x-2/4 -translate-y-2/4 absolute z-10" data-name="${nj}" data-key="${inst.key}" data-index="${btnIndex}" data-position="${k}" href="#"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M16 2 L16 30 M2 16 L30 16" /></svg></a>`;
+        if (config.controls === true) {
+          row += `<div class="group relative card-3 mb-15 rounded border border-primary" data-length="${rowCount}">`;
+          if (rowCount > 1) {
+            row += `<a class="wa-field-group-delete-btn form-group-icon inline-block pad right-0 top-0 absolute z-10" ${buttonData} href="#">${DELETE_ICON}</a>`;
           }
+          row += `<a class="wa-field-group-btn form-group-icon before inline-block pad top-0 left-1/2 -translate-x-2/4 -translate-y-2/4 absolute z-10" ${buttonData} href="#">${ADD_ICON}</a>`;
+        }
 
-          if (typeof cloneFields === 'object') {
-            Object.entries(cloneFields).forEach(([name, arr]) => {
-              // A child's own name replaces its key, but keeps the row path (audit F36)
-              const hasOwnName = (typeof arr?.name === 'string');
-              const childName = hasOwnName ? arr.name : name;
-              const fk = (nestedNames) ? `${nj},${nk},${childName}` : childName;
-              fields[fk] = (nestedNames && hasOwnName) ? { ...arr, name: fk } : arr;
-              o += inst.#html(fields, true);
-              fields = {};
-            });
-          }
+        Object.entries(groupFields).forEach(([key, field]) => {
+          // A child's own name replaces its key, but keeps the row path (audit F36)
+          const hasOwnName = (typeof field?.name === 'string');
+          const childName = hasOwnName ? field.name : key;
+          const fieldKey = nestedNames ? `${groupName},${rowIndex},${childName}` : childName;
+          const definition = (nestedNames && hasOwnName) ? { ...field, name: fieldKey } : field;
+          row += this.#html({ [fieldKey]: definition }, true);
+        });
 
-          nk++;
-          if (config.controls !== undefined && config.controls === true) {
-            o += `<a class="wa-field-group-btn form-group-icon after inline-block pad bottom-0 left-1/2 -translate-x-2/4 translate-y-2/4 absolute z-10" data-name="${nj}" data-key="${inst.key}" data-index="${btnIndex}" data-position="${k}" href="#"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M16 2 L16 30 M2 16 L30 16" /></svg></a>`;
-            o += '</div>';
-          }
-          return callback(o, a);
-        })
-        .join('');
-    }
-
-    return out;
+        if (config.controls === true) {
+          row += `<a class="wa-field-group-btn form-group-icon after inline-block pad bottom-0 left-1/2 -translate-x-2/4 translate-y-2/4 absolute z-10" ${buttonData} href="#">${ADD_ICON}</a>`;
+          row += '</div>';
+        }
+        return callback(row, entry);
+      })
+      .join('');
   }
 
   /**

@@ -250,7 +250,7 @@ describe('component arguments', () => {
     expect(errors.map((error) => error.message)).toEqual(['component failed']);
   });
 
-  test('the update argument with an object merges it into the component\'s data and renders again', () => {
+  test('the update argument with an object merges it into the component\'s data and renders again (guard, audit stratox F44)', () => {
     let updateArg;
     function UpdateArgOnly({ props, update }) {
       updateArg = update;
@@ -265,7 +265,7 @@ describe('component arguments', () => {
     expect(stratox.getResponse()).toBe('n=2');
   });
 
-  test('the update argument of the first of two components updates the second one (audit stratox F44)', () => {
+  test('the update argument of the first of two components updates the first one (audit stratox F44, fixed)', () => {
     let firstUpdate;
     function UpdateArgFirst({ props, update }) {
       firstUpdate = update;
@@ -279,7 +279,24 @@ describe('component arguments', () => {
 
     firstUpdate({ n: 2 });
 
-    expect(stratox.getResponse()).toBe('first=1 second=2');
+    expect(stratox.getResponse()).toBe('first=2 second=1');
+  });
+
+  test('the update argument of a component used as a form field updates that field (audit stratox F44, fixed)', () => {
+    let fieldUpdate;
+    Stratox.setComponent('UpdateArgField', ({ props, update }) => {
+      fieldUpdate = update;
+      return `field=${props.n}`;
+    });
+    Stratox.setComponent('UpdateArgOther', ({ props }) => ` other=${props.n}`);
+    const stratox = new Stratox();
+    stratox.form('rating').setType('UpdateArgField').setData({ n: 1 });
+    stratox.form('next').setType('UpdateArgOther').setData({ n: 1 });
+    stratox.execute();
+
+    fieldUpdate({ n: 2 });
+
+    expect(stratox.getResponse()).toBe('field=2 other=1');
   });
 });
 

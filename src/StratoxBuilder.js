@@ -411,6 +411,8 @@ export default class StratoxBuilder {
         // The destructured validation check will be removed in version 4?
         const fnParams = fn.toString().match(/\(([^)]*)\)/)[1];
         const isNewStyle = typeof fn === 'function' && fn.length === 1 && /\{.*\}/.test(fnParams);
+        // Read now: when update() is called later, the builder holds another field (audit F44)
+        const ownName = this.name;
         const args = isNewStyle
           ? [
             {
@@ -422,7 +424,7 @@ export default class StratoxBuilder {
               context: this,
               update: (...updArgs) => {
                 if (typeof updArgs[0] === 'object') {
-                  this.view.update(this.name, ...updArgs);
+                  this.view.update(ownName, ...updArgs);
                 } else {
                   this.view.update(...updArgs);
                 }

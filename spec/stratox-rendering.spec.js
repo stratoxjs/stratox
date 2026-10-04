@@ -108,6 +108,21 @@ describe('view and execute', () => {
     expect(self).toBe(stratox);
   });
 
+  test('an update from inside done does not render again while the view renders (guard, roadmap 4.3)', () => {
+    function ReentryView({ props }) { return `${props.n}`; }
+    const stratox = new Stratox();
+    const item = stratox.view(ReentryView, { n: 1 });
+    stratox.done((field, observer, kind) => {
+      if (kind === 'update' && item.data.n === 2) item.set({ n: 3 }).update();
+    });
+    stratox.execute();
+
+    item.set({ n: 2 }).update();
+
+    expect(item.data.n).toBe(3);
+    expect(stratox.getResponse()).toBe('2');
+  });
+
   test('a second execute returns the response again', () => {
     function Twice() { return 'twice'; }
     const stratox = new Stratox();

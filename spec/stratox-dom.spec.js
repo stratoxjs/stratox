@@ -393,6 +393,27 @@ describe('block', () => {
     expect(app().innerHTML).toBe(`<section><div id="${id}"><em>inside</em></div></section>`);
     expect(calls).toEqual([['inside', true, 'DomBlockInner#defualt', `#${id}`]]);
   });
+
+  test('on the first render the block waits for load; on a later render it is filled at once (guard, roadmap 4.3)', async () => {
+    function DomBlockLaterInner({ props }) { return html`<em>${props.x}</em>`; }
+    function DomBlockLaterOuter({ props, view }) {
+      return html`<section>${view.block(DomBlockLaterInner, { x: props.x })}</section>`;
+    }
+    document.body.innerHTML = '<div id="app"></div>';
+    const stratox = new Stratox('#app');
+    const item = stratox.view(DomBlockLaterOuter, { x: 'a' });
+
+    stratox.execute();
+    const beforeLoad = app().innerHTML;
+    await nextTick();
+    const afterLoad = app().innerHTML;
+    item.set({ x: 'b' }).update();
+    const afterUpdate = app().innerHTML;
+
+    expect(beforeLoad).toMatch(/^<section><div id="[^"]+"><\/div><\/section>$/);
+    expect(afterLoad).toMatch(/^<section><div id="[^"]+"><em>a<\/em><\/div><\/section>$/);
+    expect(afterUpdate).toMatch(/^<section><div id="[^"]+"><em>b<\/em><\/div><\/section>$/);
+  });
 });
 
 describe('bindEvent', () => {

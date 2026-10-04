@@ -169,6 +169,38 @@ describe('two async components in one view (audit stratox F43)', () => {
   });
 });
 
+describe('a registered and an async component in one view', () => {
+  // A component found by its file name ("MixSync" for "MixSync#key") is registered at once.
+  // Whether execute() calls back at once depends on the last such lookup (audit stratox F43).
+  beforeAll(() => {
+    Stratox.setComponent('MixSync', ({ props }) => html`<sync>${props.text}</sync>`);
+  });
+
+  test('registered first: the callback runs only after the module has loaded (guard, roadmap 4.3)', async () => {
+    const stratox = new Stratox();
+    stratox.view('MixSync#last', { text: '2' });
+    stratox.view('AsyncFirst#last', { text: '1' });
+
+    const { returned, responses } = await executeAndWait(stratox);
+
+    expect(returned).toBe('');
+    expect(responses).toEqual(['<sync>2</sync><first>1</first>']);
+  });
+
+  test('registered last: the callback runs at once and again after the module has loaded (guard, roadmap 4.3)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stratox = new Stratox();
+    stratox.view('AsyncFirst#first', { text: '1' });
+    stratox.view('MixSync#first', { text: '2' });
+
+    const { returned, responses } = await executeAndWait(stratox);
+    error.mockRestore();
+
+    expect(returned).toBe('<sync>2</sync>');
+    expect(responses).toEqual(['<sync>2</sync>', '<first>1</first><sync>2</sync>']);
+  });
+});
+
 describe('errors (audit stratox F3)', () => {
   test('a component that throws renders nothing, the callback never runs and the error escapes as a rejection', async () => {
     const stratox = new Stratox();

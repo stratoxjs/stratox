@@ -31,9 +31,8 @@ export default class Stratox {
 
   #observer;
 
-  #imported = {};
-
-  #incremented = [];
+  // Did build() have to import the last component it looked up? (audit F43)
+  #lastLookupWasImport = false;
 
   #elem;
 
@@ -625,16 +624,15 @@ export default class Stratox {
   }
 
   /**
-   * Build the response
+   * Build the response: find every component, import the missing ones from the "directory"
+   * config, and call `call` with the form builder when the components are there (see execute())
    * @param  {callable} call
-   * @return {void}
+   * @return {Promise<void>} settles once every component has rendered (V-2)
    */
   async build(call) {
-    const inst = this;
-    let dir = '';
     const Handler = Stratox.getFormHandler();
 
-    this.#field = new Handler(this.#components, 'view', Stratox.getConfigs(), inst, Stratox.container);
+    this.#field = new Handler(this.#components, 'view', Stratox.getConfigs(), this, Stratox.container);
     const hasGroup = Object.values(this.#components).some((item) => item?.type === 'group');
     if (!this.#elem && hasGroup) {
       // Without a root element the group events go to body; the marker tells this form's fields apart (audit F42)
@@ -648,43 +646,40 @@ export default class Stratox {
     // Values are used to trigger magic methods
     this.#field.setValues(this.#values);
 
-    dir = Stratox.getConfigs('directory');
+    let dir = Stratox.getConfigs('directory');
     if (!dir.endsWith('/')) dir += '/';
 
     // Each component may load a module; collect them, so build() settles once all have rendered (V-2)
     const loading = Object.entries(this.#components).map(async ([key, data]) => {
-      if (inst.#field.hasComponent(data.type)) {
-        // Component is loaded...
-      } else if (data.compType !== 'form') {
-        const extractFileName = key.split('#');
-        const file = extractFileName[0];
-        const compo = inst.#field.hasComponent(file);
-        
-        inst.#incremented.push(false);
-
-        if (typeof compo === 'function') {
-          Handler.setComponent(key, compo);
-          inst.#incremented[inst.#incremented.length - 1] = true;
-        } else {
-          const module = await import(/* @vite-ignore */ `${dir}${file}.js${inst.#cacheParam()}`);
-          Object.entries(module).forEach((fn) => {
-            Handler.setComponent(key, fn);
-          });
-          call(inst.#field);
-        }
-        inst.#imported[file] = true;
-      } else {
-        console.warn(`To use the field item ${data.type} you need to specify a formHandler in config!`);
+      if (this.#field.hasComponent(data.type)) {
+        return;
       }
+      if (data.compType === 'form') {
+        console.warn(`To use the field item ${data.type} you need to specify a formHandler in config!`);
+        return;
+      }
+      // "Card#key" renders the component registered as "Card", or the module Card.js
+      const file = key.split('#')[0];
+      const component = this.#field.hasComponent(file);
+      if (typeof component === 'function') {
+        Handler.setComponent(key, component);
+        this.#lastLookupWasImport = false;
+        return;
+      }
+      this.#lastLookupWasImport = true;
+      const module = await import(/* @vite-ignore */ `${dir}${file}.js${this.#cacheParam()}`);
+      Object.entries(module).forEach((entry) => {
+        Handler.setComponent(key, entry);
+      });
+      call(this.#field);
     });
-    
-    if (typeof call === 'function'
-    && (inst.#incremented[inst.#incremented.length - 1]
-    || (inst.#incremented.length === 0 && inst.#field))) {
-      call(inst.#field);
+
+    // Every import calls back once loaded. Whether to call back now as well depends only on
+    // the last component looked up, not on all of them (audit F43).
+    if (typeof call === 'function' && !this.#lastLookupWasImport) {
+      call(this.#field);
     }
     await Promise.all(loading);
-  
   }
 
   /**

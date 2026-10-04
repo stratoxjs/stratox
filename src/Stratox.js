@@ -34,6 +34,9 @@ export default class Stratox {
   // Did build() have to import the last component it looked up? (audit F43)
   #lastLookupWasImport = false;
 
+  // Has execute() rendered once? Until then, done and the blocks wait for the onload timer.
+  #hasRendered = false;
+
   #elem;
 
   #values = {};
@@ -684,73 +687,81 @@ export default class Stratox {
 
   /**
    * Build, process and execute to DOM
+   *
+   * Render flow: the first execute() gives the views to an observer and calls build(), which
+   * calls #startRendering() once the components are there (once per imported module, audit F43).
+   * #startRendering() makes every notify of the observer render, renders, calls `call`, starts
+   * the form events and, after a timer, calls done with "load", onload and the blocks. Later
+   * execute() and update() calls notify the observer; those renders call done with "update"
+   * and load the blocks at once.
    * @param  {callable} call
-   * @return {void}
+   * @return {string} the response; empty until the components have rendered
    */
   execute(call) {
-    const inst = this;
-    let wait = true;
-    // Already created then update view
+    // Already built: render again
     if (typeof this.#observer === 'object') {
       this.#observer.notify();
       return this.getResponse();
     }
 
-    // Start build and create views
     this.#prepareViews();
     this.#observer = new StratoxObserver(this.#components);
-    this.#ready = inst.build((field) => {
-      let propCheck = {};
-      let ivtPropCheck;
-      inst.#observer.factory((jsonData, temp) => {
-        if (!propCheck?.[field.name]) {
-          Stratox.viewCount++;
-          // If response is not empty,
-          // then insert, processed components and insert to the document
-          inst.#clearHandlers();
-          inst.#response = field.get();
-          propCheck[field.name] = true;
-
-          if (inst.#elem && (typeof inst.#response === 'string') && inst.#response) {
-            inst.insertHtml();
-          }
-          // Trigger done on update
-          if (typeof inst.#done === 'function' && !wait) {
-            inst.#done.apply(inst, [field, inst.#observer, 'update']);
-          }
-
-          if (inst.#blockStates.length > 0 && !wait) {
-            inst.#loadBlockStates(field);
-          }
-          wait = false;
-
-          // Will make sure each unique view is not spammed
-          propCheck = {};
-        }
-      });
-
-      // Init listener and notify the listener
-      inst.#observer.listener().notify();
-      inst.#prop = false;
-
-      // Callback
-      if (typeof call === 'function') {
-        call.apply(inst, [inst.#observer]);
-      }
-      if (field.hasGroupEvents()) {
-        if (!inst.startFormEvents(field)) {
-          inst.bindGroupEvents('body');
-        }
-      }
-
-      // Trigger done on load
-      inst.eventOnload(() => {
-        if (typeof inst.#done === 'function' && !wait) inst.#done.apply(inst, [field, inst.#observer, 'load']);
-        if (typeof inst.#onload === 'function') inst.#onload.apply(inst, [field, inst.#observer]);
-        inst.#loadBlockStates(field);
-      });
-    });
+    this.#ready = this.build((field) => this.#startRendering(field, call));
     return this.getResponse();
+  }
+
+  /**
+   * Render on every notify of the observer, and render now (see execute())
+   * @param  {StratoxBuilder} field
+   * @param  {callable} call  The callback of execute()
+   * @return {void}
+   */
+  #startRendering(field, call) {
+    // A render that this render triggers itself, from done or a block, is skipped
+    let isRendering = false;
+    this.#observer.factory(() => {
+      if (isRendering) {
+        return;
+      }
+      Stratox.viewCount += 1;
+      this.#clearHandlers();
+      this.#response = field.get();
+      isRendering = true;
+
+      if (this.#elem && (typeof this.#response === 'string') && this.#response) {
+        this.insertHtml();
+      }
+      // The first render leaves done and the blocks to the timer below
+      if (this.#hasRendered) {
+        if (typeof this.#done === 'function') {
+          this.#done.apply(this, [field, this.#observer, 'update']);
+        }
+        this.#loadBlockStates(field);
+      }
+      this.#hasRendered = true;
+      isRendering = false;
+    });
+
+    this.#observer.listener().notify();
+    // The first update after execute() writes at once (see insertHtml())
+    this.#prop = false;
+
+    if (typeof call === 'function') {
+      call.apply(this, [this.#observer]);
+    }
+    if (field.hasGroupEvents() && !this.startFormEvents(field)) {
+      this.bindGroupEvents('body');
+    }
+
+    this.eventOnload(() => {
+      if (typeof this.#done === 'function' && this.#hasRendered) {
+        this.#done.apply(this, [field, this.#observer, 'load']);
+      }
+      if (typeof this.#onload === 'function') {
+        this.#onload.apply(this, [field, this.#observer]);
+      }
+      this.#loadBlockStates(field);
+    });
   }
 
   /**

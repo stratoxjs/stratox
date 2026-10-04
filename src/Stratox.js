@@ -31,9 +31,11 @@ export default class Stratox {
 
   #observer;
 
-  #imported = {};
+  // Did build() have to import the last component it looked up? (audit F43)
+  #lastLookupWasImport = false;
 
-  #incremented = [];
+  // Has execute() rendered once? Until then, done and the blocks wait for the onload timer.
+  #hasRendered = false;
 
   #elem;
 
@@ -45,11 +47,11 @@ export default class Stratox {
 
   #container;
 
-  #ivt;
+  #insertTimer;
 
   #timestamp;
 
-  #prop = false;
+  #recentlyInserted = false;
 
   #done;
 
@@ -625,16 +627,15 @@ export default class Stratox {
   }
 
   /**
-   * Build the response
+   * Build the response: find every component, import the missing ones from the "directory"
+   * config, and call `call` with the form builder when the components are there (see execute())
    * @param  {callable} call
-   * @return {void}
+   * @return {Promise<void>} settles once every component has rendered (V-2)
    */
   async build(call) {
-    const inst = this;
-    let dir = '';
     const Handler = Stratox.getFormHandler();
 
-    this.#field = new Handler(this.#components, 'view', Stratox.getConfigs(), inst, Stratox.container);
+    this.#field = new Handler(this.#components, 'view', Stratox.getConfigs(), this, Stratox.container);
     const hasGroup = Object.values(this.#components).some((item) => item?.type === 'group');
     if (!this.#elem && hasGroup) {
       // Without a root element the group events go to body; the marker tells this form's fields apart (audit F42)
@@ -648,114 +649,119 @@ export default class Stratox {
     // Values are used to trigger magic methods
     this.#field.setValues(this.#values);
 
-    dir = Stratox.getConfigs('directory');
+    let dir = Stratox.getConfigs('directory');
     if (!dir.endsWith('/')) dir += '/';
 
     // Each component may load a module; collect them, so build() settles once all have rendered (V-2)
     const loading = Object.entries(this.#components).map(async ([key, data]) => {
-      if (inst.#field.hasComponent(data.type)) {
-        // Component is loaded...
-      } else if (data.compType !== 'form') {
-        const extractFileName = key.split('#');
-        const file = extractFileName[0];
-        const compo = inst.#field.hasComponent(file);
-        
-        inst.#incremented.push(false);
-
-        if (typeof compo === 'function') {
-          Handler.setComponent(key, compo);
-          inst.#incremented[inst.#incremented.length - 1] = true;
-        } else {
-          const module = await import(/* @vite-ignore */ `${dir}${file}.js${inst.#cacheParam()}`);
-          Object.entries(module).forEach((fn) => {
-            Handler.setComponent(key, fn);
-          });
-          call(inst.#field);
-        }
-        inst.#imported[file] = true;
-      } else {
-        console.warn(`To use the field item ${data.type} you need to specify a formHandler in config!`);
+      if (this.#field.hasComponent(data.type)) {
+        return;
       }
+      if (data.compType === 'form') {
+        console.warn(`To use the field item ${data.type} you need to specify a formHandler in config!`);
+        return;
+      }
+      // "Card#key" renders the component registered as "Card", or the module Card.js
+      const file = key.split('#')[0];
+      const component = this.#field.hasComponent(file);
+      if (typeof component === 'function') {
+        Handler.setComponent(key, component);
+        this.#lastLookupWasImport = false;
+        return;
+      }
+      this.#lastLookupWasImport = true;
+      const module = await import(/* @vite-ignore */ `${dir}${file}.js${this.#cacheParam()}`);
+      Object.entries(module).forEach((entry) => {
+        Handler.setComponent(key, entry);
+      });
+      call(this.#field);
     });
-    
-    if (typeof call === 'function'
-    && (inst.#incremented[inst.#incremented.length - 1]
-    || (inst.#incremented.length === 0 && inst.#field))) {
-      call(inst.#field);
+
+    // Every import calls back once loaded. Whether to call back now as well depends only on
+    // the last component looked up, not on all of them (audit F43).
+    if (typeof call === 'function' && !this.#lastLookupWasImport) {
+      call(this.#field);
     }
     await Promise.all(loading);
-  
   }
 
   /**
    * Build, process and execute to DOM
+   *
+   * Render flow: the first execute() gives the views to an observer and calls build(), which
+   * calls #startRendering() once the components are there (once per imported module, audit F43).
+   * #startRendering() makes every notify of the observer render, renders, calls `call`, starts
+   * the form events and, after a timer, calls done with "load", onload and the blocks. Later
+   * execute() and update() calls notify the observer; those renders call done with "update"
+   * and load the blocks at once.
    * @param  {callable} call
-   * @return {void}
+   * @return {string} the response; empty until the components have rendered
    */
   execute(call) {
-    const inst = this;
-    let wait = true;
-    // Already created then update view
+    // Already built: render again
     if (typeof this.#observer === 'object') {
       this.#observer.notify();
       return this.getResponse();
     }
 
-    // Start build and create views
     this.#prepareViews();
     this.#observer = new StratoxObserver(this.#components);
-    this.#ready = inst.build((field) => {
-      let propCheck = {};
-      let ivtPropCheck;
-      inst.#observer.factory((jsonData, temp) => {
-        if (!propCheck?.[field.name]) {
-          Stratox.viewCount++;
-          // If response is not empty,
-          // then insert, processed components and insert to the document
-          inst.#clearHandlers();
-          inst.#response = field.get();
-          propCheck[field.name] = true;
-
-          if (inst.#elem && (typeof inst.#response === 'string') && inst.#response) {
-            inst.insertHtml();
-          }
-          // Trigger done on update
-          if (typeof inst.#done === 'function' && !wait) {
-            inst.#done.apply(inst, [field, inst.#observer, 'update']);
-          }
-
-          if (inst.#blockStates.length > 0 && !wait) {
-            inst.#loadBlockStates(field);
-          }
-          wait = false;
-
-          // Will make sure each unique view is not spammed
-          propCheck = {};
-        }
-      });
-
-      // Init listener and notify the listener
-      inst.#observer.listener().notify();
-      inst.#prop = false;
-
-      // Callback
-      if (typeof call === 'function') {
-        call.apply(inst, [inst.#observer]);
-      }
-      if (field.hasGroupEvents()) {
-        if (!inst.startFormEvents(field)) {
-          inst.bindGroupEvents('body');
-        }
-      }
-
-      // Trigger done on load
-      inst.eventOnload(() => {
-        if (typeof inst.#done === 'function' && !wait) inst.#done.apply(inst, [field, inst.#observer, 'load']);
-        if (typeof inst.#onload === 'function') inst.#onload.apply(inst, [field, inst.#observer]);
-        inst.#loadBlockStates(field);
-      });
-    });
+    this.#ready = this.build((field) => this.#startRendering(field, call));
     return this.getResponse();
+  }
+
+  /**
+   * Render on every notify of the observer, and render now (see execute())
+   * @param  {StratoxBuilder} field
+   * @param  {callable} call  The callback of execute()
+   * @return {void}
+   */
+  #startRendering(field, call) {
+    // A render that this render triggers itself, from done or a block, is skipped
+    let isRendering = false;
+    this.#observer.factory(() => {
+      if (isRendering) {
+        return;
+      }
+      Stratox.viewCount += 1;
+      this.#clearHandlers();
+      this.#response = field.get();
+      isRendering = true;
+
+      if (this.#elem && (typeof this.#response === 'string') && this.#response) {
+        this.insertHtml();
+      }
+      // The first render leaves done and the blocks to the timer below
+      if (this.#hasRendered) {
+        if (typeof this.#done === 'function') {
+          this.#done.apply(this, [field, this.#observer, 'update']);
+        }
+        this.#loadBlockStates(field);
+      }
+      this.#hasRendered = true;
+      isRendering = false;
+    });
+
+    this.#observer.listener().notify();
+    // The first update after execute() writes at once (see insertHtml())
+    this.#recentlyInserted = false;
+
+    if (typeof call === 'function') {
+      call.apply(this, [this.#observer]);
+    }
+    if (field.hasGroupEvents() && !this.startFormEvents(field)) {
+      this.bindGroupEvents('body');
+    }
+
+    this.eventOnload(() => {
+      if (typeof this.#done === 'function' && this.#hasRendered) {
+        this.#done.apply(this, [field, this.#observer, 'load']);
+      }
+      if (typeof this.#onload === 'function') {
+        this.#onload.apply(this, [field, this.#observer]);
+      }
+      this.#loadBlockStates(field);
+    });
   }
 
   /**
@@ -960,15 +966,15 @@ export default class Stratox {
    */
   insertHtml() {
     const inst = this;
-    if (Stratox.#isPropagationProtected() === false || !inst.#prop) {
-      inst.#prop = true;
+    if (Stratox.#isPropagationProtected() === false || !inst.#recentlyInserted) {
+      inst.#recentlyInserted = true;
       inst.html(inst.#response);
     } else {
       // DOM Propagation protection
       // Will be triggered if same DOM el is trigger consequently
-      if (inst.#ivt !== undefined) clearTimeout(inst.#ivt);
-      inst.#ivt = setTimeout(() => {
-        inst.#prop = false;
+      if (inst.#insertTimer !== undefined) clearTimeout(inst.#insertTimer);
+      inst.#insertTimer = setTimeout(() => {
+        inst.#recentlyInserted = false;
         inst.html(inst.#response);
       }, 0);
     }

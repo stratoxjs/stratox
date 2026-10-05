@@ -15,11 +15,11 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   container(call) {
-    let reqSymbol = '';
+    let requiredMark = '';
     let out = '';
     let attrClass = ' w-full';
     if ((this.getValidation('length', 0) > 0) || (this.getValidation('hasLength', 1) > 0)) {
-      reqSymbol = '*';
+      requiredMark = '*';
     }
 
     if (typeof this.conAttr?.class === 'string') {
@@ -33,7 +33,7 @@ export default class StratoxTemplate extends StratoxBuilder {
     // A form without a root element marks its fields, so its events can tell them apart (audit F42)
     const marker = this.formMarker ? ` data-stratox="${this.formMarker}"` : '';
     out = `<div id="${this.escapeHtml(id)}" data-index="${this.index}"${marker}${conAttr}>`;
-    if (this.label) out += `<label>${this.label}${reqSymbol}<div class="message hide"></div></label>`;
+    if (this.label) out += `<label>${this.label}${requiredMark}<div class="message hide"></div></label>`;
     if (this.description) out += `<div class="description legend">${this.description}</div>`;
     out += call();
     out += '</div>';
@@ -66,8 +66,7 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   text(helper) {
-    const inst = this;
-    return this.container(() => inst.input());
+    return this.container(() => this.input());
   }
 
   /**
@@ -75,8 +74,7 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   password(helper) {
-    const inst = this;
-    return this.container(() => inst.input(helper, { type: 'password' }));
+    return this.container(() => this.input(helper, { type: 'password' }));
   }
 
   /**
@@ -84,8 +82,7 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   date(helper) {
-    const inst = this;
-    return this.container(() => inst.input(helper, { type: 'date' }));
+    return this.container(() => this.input(helper, { type: 'date' }));
   }
 
   /**
@@ -93,8 +90,7 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   datetime(helper) {
-    const inst = this;
-    return this.container(() => inst.input(helper, { type: 'datetime-local' }));
+    return this.container(() => this.input(helper, { type: 'datetime-local' }));
   }
 
   /**
@@ -102,8 +98,7 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   hidden(helper) {
-    const inst = this;
-    return inst.input(helper, { type: 'hidden' });
+    return this.input(helper, { type: 'hidden' });
   }
 
   /**
@@ -111,13 +106,12 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   textarea(helper) {
-    const inst = this; const
-      attr = this.getAttr({
-        name: this.name,
-        'data-index': this.index,
-      });
+    const attr = this.getAttr({
+      name: this.name,
+      'data-index': this.index,
+    });
 
-    return this.container(() => `<textarea${attr}>${inst.escapeHtml(inst.value)}</textarea>`);
+    return this.container(() => `<textarea${attr}>${this.escapeHtml(this.value)}</textarea>`);
   }
 
   /**
@@ -125,7 +119,7 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   select(helper) {
-    const inst = this; const attrName = ((this.attr && this.attr.multiple) ? `${this.name}[]` : this.name);
+    const attrName = ((this.attr && this.attr.multiple) ? `${this.name}[]` : this.name);
     const attr = this.getAttr({
       name: attrName,
       'data-index': this.index,
@@ -133,10 +127,10 @@ export default class StratoxTemplate extends StratoxBuilder {
 
     return this.container(() => {
       let out = `<select${attr} autocomplete="off">`;
-      if (typeof inst.data.items === 'object') {
-        Object.entries(inst.data.items).forEach(([value, name]) => {
-          const selected = (inst.isChecked(value)) ? ' selected="selected"' : '';
-          out += `<option value="${inst.escapeHtml(value)}"${selected}>${name}</option>`;
+      if (typeof this.data.items === 'object') {
+        Object.entries(this.data.items).forEach(([value, name]) => {
+          const selected = (this.isChecked(value)) ? ' selected="selected"' : '';
+          out += `<option value="${this.escapeHtml(value)}"${selected}>${name}</option>`;
         });
       } else {
         console.warn('Object items parameter is missing.');
@@ -151,19 +145,18 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   radio(helper) {
-    const inst = this; const
-      attr = this.getAttr({
-        type: 'radio',
-        name: this.name,
-        'data-index': this.index,
-      });
+    const attr = this.getAttr({
+      type: 'radio',
+      name: this.name,
+      'data-index': this.index,
+    });
 
     return this.container(() => {
       let out = '';
-      if (typeof inst.data.items === 'object') {
-        Object.entries(inst.data.items).forEach(([value, name]) => {
-          const checked = (inst.isChecked(value)) ? ' checked="checked"' : '';
-          out += `<label class="radio items small"><input${attr} value="${inst.escapeHtml(value)}"${checked}><span class="title">${name}</span></label>`;
+      if (typeof this.data.items === 'object') {
+        Object.entries(this.data.items).forEach(([value, name]) => {
+          const checked = (this.isChecked(value)) ? ' checked="checked"' : '';
+          out += `<label class="radio items small"><input${attr} value="${this.escapeHtml(value)}"${checked}><span class="title">${name}</span></label>`;
         });
       } else {
         console.warn('Object items parameter is missing.');
@@ -177,9 +170,8 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   checkbox(helper) {
-    const inst = this;
     // Without items the field warns like select and radio instead of throwing (audit F14)
-    const { items } = inst.data;
+    const { items } = this.data;
     const hasItems = (typeof items === 'object' && items !== null);
     const length = hasItems ? Object.keys(items).length : 0;
     const attr = this.getAttr({
@@ -192,8 +184,8 @@ export default class StratoxTemplate extends StratoxBuilder {
       let out = '';
       if (hasItems) {
         Object.entries(items).forEach(([value, name]) => {
-          const checked = (inst.isChecked(value)) ? ' checked="checked"' : '';
-          out += `<label class="checkbox items small"><input${attr} value="${inst.escapeHtml(value)}"${checked}><span class="title">${name}</span></label>`;
+          const checked = (this.isChecked(value)) ? ' checked="checked"' : '';
+          out += `<label class="checkbox items small"><input${attr} value="${this.escapeHtml(value)}"${checked}><span class="title">${name}</span></label>`;
         });
       } else {
         console.warn('Object items parameter is missing.');
@@ -208,7 +200,6 @@ export default class StratoxTemplate extends StratoxBuilder {
      */
   submit(helper) {
     const attributes = {};
-    const inst = this;
     const args = {
       type: 'submit',
       class: 'button bg-primary',
@@ -228,14 +219,13 @@ export default class StratoxTemplate extends StratoxBuilder {
      * @return {string}
      */
   group() {
-    const inst = this;
     return this.container(() => {
       let out = '';
       // The wrapper and the rows get ids of their own, not the group's (audit F35)
-      out += `<div id="${inst.getFieldID()}-group" class="mb-20 wa-advanced-grouped-field">`;
-      inst.index++;
-      inst.groupFactory((o, val) => {
-        out += o;
+      out += `<div id="${this.getFieldID()}-group" class="mb-20 wa-advanced-grouped-field">`;
+      this.index++;
+      this.groupFactory((row) => {
+        out += row;
       }, true);
       out += '</div>';
       return out;

@@ -289,3 +289,30 @@ describe('a form without a root element on a page with other inputs (audit strat
     expect(looseValues).toEqual({ rows: [{ title: 'typed' }] });
   });
 });
+
+describe('components loaded from the directory config (V-2, audit stratox F45, fixed)', () => {
+  let directory;
+  beforeAll(() => {
+    directory = Stratox.getConfigs('directory');
+    Stratox.setConfigs({ directory: '/spec/fixtures/' });
+  });
+  afterAll(() => {
+    Stratox.setConfigs({ directory });
+  });
+
+  test('a form field and a group child name modules in the directory; the form renders once both have loaded', async () => {
+    const definition = JSON.parse(`{
+      "first": { "type": "AsyncFirst", "data": { "text": "field" } },
+      "rows": { "type": "group", "fields": { "card": { "type": "AsyncSecond", "data": { "text": "child" } } } }
+    }`);
+    const stratox = new Stratox('#app');
+    Object.entries(definition).forEach(([name, field]) => stratox.form(name, field));
+
+    stratox.execute();
+    expect(app().innerHTML).toBe('');
+    await stratox.ready();
+
+    expect(app().querySelector('first').textContent).toBe('field');
+    expect(app().querySelector('second').textContent).toBe('child');
+  });
+});

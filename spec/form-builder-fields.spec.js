@@ -24,7 +24,8 @@ function useFields(fields, extra = {}) {
 }
 
 /**
- * Build a form and return the rendered HTML. Form items render synchronously.
+ * Build a form and return the rendered HTML. Form items of known types render synchronously;
+ * an unknown type is first looked for in the "directory" config (audit stratox F45).
  * @param  {function} build  gets the Stratox instance
  * @param  {object}   values optional values for setValues
  * @return {string}
@@ -332,31 +333,44 @@ describe('escaping form values (audit stratox F11)', () => {
   });
 });
 
-describe('field type lookup', () => {
-  test('an unknown type renders nothing and logs an error; the other fields render (audit stratox F16)', () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+/**
+ * What is logged for a field type that is no field, no registered component and no module.
+ * @param  {string} type
+ * @return {string[]} the first argument of each console.error call, in order
+ */
+function unknownTypeErrors(type) {
+  return [
+    `The field type "${type}" is not a field of the form handler, a registered component or a module in the "directory" config.`,
+    `The component/view named "${type}" does not exist.`,
+  ];
+}
 
-    const output = render((form) => {
-      form.form('a');
-      form.form('b').setType('nope');
-      form.form('c');
-    });
+describe('field type lookup', () => {
+  test('an unknown type is looked for in the directory, then renders nothing and logs why; the other fields render (audit stratox F16, F45)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stratox = new Stratox();
+    stratox.form('a');
+    stratox.form('b').setType('nope');
+    stratox.form('c');
+
+    expect(stratox.execute()).toBe('');
+    await stratox.ready();
+    const output = stratox.getResponse();
 
     expect(output).toContain('name="a"');
     expect(output).not.toContain('name="b"');
     expect(output).toContain('name="c"');
-    expect(error).toHaveBeenCalledWith('The component/view named "nope" does not exist.');
-    expect(warn).toHaveBeenCalledWith('To use the field item nope you need to specify a formHandler in config!');
+    expect(error.mock.calls.map((args) => args[0])).toEqual(unknownTypeErrors('nope'));
+    expect(error.mock.calls[0][1]).toBeInstanceOf(Error);
   });
 
-  test('after an unknown type, the view still renders again on update (audit stratox F16, fixed)', () => {
+  test('after an unknown type, the view still renders again on update (audit stratox F16, fixed)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const stratox = new Stratox();
     const item = stratox.form('a').setLabel('Before');
     stratox.form('b').setType('nope');
     stratox.execute();
+    await stratox.ready();
 
     item.setLabel('After');
     stratox.update(item);
@@ -375,18 +389,21 @@ describe('field type lookup', () => {
     }
   });
 
-  test('without a fields handler a form item renders nothing and logs why', () => {
+  test('without a fields handler a form item renders nothing and logs why', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     Stratox.setConfigs({ handlers });
     try {
-      expect(render((form) => form.form('name'))).toBe('');
+      const stratox = new Stratox();
+      stratox.form('name');
+      stratox.execute();
+      await stratox.ready();
+
+      expect(stratox.getResponse()).toBe('');
     } finally {
       useFields(StratoxTemplate);
     }
 
-    expect(warn).toHaveBeenCalledWith('To use the field item text you need to specify a formHandler in config!');
-    expect(error).toHaveBeenCalledWith('The component/view named "text" does not exist.');
+    expect(error.mock.calls.map((args) => args[0])).toEqual(unknownTypeErrors('text'));
   });
 });
 

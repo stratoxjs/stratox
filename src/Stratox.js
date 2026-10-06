@@ -651,7 +651,9 @@ export default class Stratox {
     // Without imports this renders at once, so execute() can return the output (V-2)
     const imports = this.#findImports(Handler);
     if (imports.length > 0) {
-      await Promise.all(imports.map(({ key, file }) => this.#importComponent(Handler, key, file)));
+      await Promise.all(imports.map(({ key, file, isFieldType }) => (
+        isFieldType ? this.#importFieldType(Handler, key) : this.#importComponent(Handler, key, file)
+      )));
     }
     if (typeof call === 'function') {
       call(this.#field);
@@ -662,17 +664,19 @@ export default class Stratox {
    * Find the components that build() has to import from the "directory" config.
    * "Card#key" renders the component registered as "Card" if there is one: it is registered
    * under its key here. Otherwise it renders the module Card.js.
+   * A form field, or a group child at any depth, whose type is neither a field method nor a
+   * registered component renders the module named by its type: "Card" loads Card.js (audit F45).
    * @param  {StratoxBuilder} Handler  The form handler class
-   * @return {Array<{ key: string, file: string }>}
+   * @return {Array<{ key: string, file: string, isFieldType?: boolean }>}
    */
   #findImports(Handler) {
     const imports = [];
     Object.entries(this.#components).forEach(([key, data]) => {
-      if (this.#field.hasComponent(data.type)) {
+      if (data.compType === 'form') {
+        this.#findFieldImports(data, imports);
         return;
       }
-      if (data.compType === 'form') {
-        console.warn(`To use the field item ${data.type} you need to specify a formHandler in config!`);
+      if (this.#field.hasComponent(data.type)) {
         return;
       }
       const file = key.split('#')[0];
@@ -684,6 +688,38 @@ export default class Stratox {
       imports.push({ key, file });
     });
     return imports;
+  }
+
+  /**
+   * Add the field types of a form field and its group children that build() has to import
+   * @param  {object} field    A form item or a group child definition
+   * @param  {Array<object>} imports  Added to; each type once
+   * @return {void}
+   */
+  #findFieldImports(field, imports) {
+    const { type } = field;
+    const isKnown = this.#field.hasComponent(type) || imports.some((item) => item.key === type);
+    if (typeof type === 'string' && type !== '' && !isKnown) {
+      imports.push({ key: type, file: type, isFieldType: true });
+    }
+    if (typeof field.fields === 'object' && field.fields !== null) {
+      Object.values(field.fields).forEach((child) => this.#findFieldImports(child, imports));
+    }
+  }
+
+  /**
+   * Import the module for a field type from the "directory" config. If it cannot be loaded,
+   * only that field is left out: the error is logged and the rest of the form renders (audit F16).
+   * @param  {StratoxBuilder} Handler  The form handler class
+   * @param  {string} type  The field type, e.g. "Card" for Card.js
+   * @return {Promise<void>}
+   */
+  async #importFieldType(Handler, type) {
+    try {
+      await this.#importComponent(Handler, type, type);
+    } catch (error) {
+      console.error(`The field type "${type}" is not a field of the form handler, a registered component or a module in the "directory" config.`, error);
+    }
   }
 
   /**

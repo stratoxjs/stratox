@@ -1,5 +1,5 @@
 import {
-  afterEach, beforeEach, describe, expect, test,
+  afterEach, beforeEach, describe, expect, test, vi,
 } from 'vitest';
 import {
   Stratox, StratoxContainer, StratoxTemplate, html, raw, SafeHtml,
@@ -10,22 +10,25 @@ import StratoxBuilder from '../src/StratoxBuilder';
 // component in this file has its own name. Only the F1 tests use anonymous functions.
 
 /**
- * Render a view and collect the errors that escape as unhandled promise rejections.
- * build() is async and execute() does not wait for it, so a component error never
- * throws from execute() (audit stratox F3).
+ * Render a view and collect the errors it logs and the ones that escape as unhandled rejections.
+ * A component error does not throw from execute(): it is logged and rejects ready()
+ * (audit stratox F3, fixed).
  * @param  {Stratox} stratox
- * @return {Promise<{ output: string, errors: Error[] }>}
+ * @return {Promise<{ output: string, errors: Error[], unhandled: Error[] }>}
  */
 async function executeAndCatch(stratox) {
-  const errors = [];
-  const record = (error) => errors.push(error);
+  const unhandled = [];
+  const record = (error) => unhandled.push(error);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
   process.on('unhandledRejection', record);
   try {
     const output = stratox.execute();
     await new Promise((resolve) => { setTimeout(resolve, 0); });
-    return { output, errors };
+    const errors = consoleError.mock.calls.map((args) => args[0]);
+    return { output, errors, unhandled };
   } finally {
     process.off('unhandledRejection', record);
+    consoleError.mockRestore();
   }
 }
 
@@ -226,28 +229,30 @@ describe('component arguments', () => {
     expect(stratox.execute()).toBe('props: undefined');
   });
 
-  test('a parameter without parentheses renders nothing; its TypeError escapes as a rejection (audit stratox F4, F3)', async () => {
+  test('a parameter without parentheses renders nothing; its TypeError is logged (audit stratox F4; F3 fixed)', async () => {
     // Written as a string so no formatter adds the parentheses back.
     const withoutParentheses = new Function('return props => `x${props}`')();
     const stratox = new Stratox();
     stratox.view({ noParentheses: withoutParentheses }, {});
 
-    const { output, errors } = await executeAndCatch(stratox);
+    const { output, errors, unhandled } = await executeAndCatch(stratox);
 
     expect(output).toBe('');
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(TypeError);
+    expect(unhandled).toEqual([]);
   });
 
-  test('a component that throws renders nothing; its error escapes as a rejection (audit stratox F3)', async () => {
+  test('a component that throws renders nothing; its error is logged, not left unhandled (audit stratox F3, fixed)', async () => {
     function Throwing() { throw new Error('component failed'); }
     const stratox = new Stratox();
     stratox.view(Throwing, {});
 
-    const { output, errors } = await executeAndCatch(stratox);
+    const { output, errors, unhandled } = await executeAndCatch(stratox);
 
     expect(output).toBe('');
     expect(errors.map((error) => error.message)).toEqual(['component failed']);
+    expect(unhandled).toEqual([]);
   });
 
   test('the update argument with an object merges it into the component\'s data and renders again (guard, audit stratox F44)', () => {

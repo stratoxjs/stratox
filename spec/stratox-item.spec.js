@@ -1,5 +1,5 @@
 import {
-  afterAll, beforeAll, describe, expect, test,
+  afterAll, beforeAll, describe, expect, test, vi,
 } from 'vitest';
 import {
   Stratox, StratoxContainer, StratoxTemplate, html,
@@ -29,14 +29,15 @@ const nonObjects = [
 ];
 
 /**
- * Render a view and collect the errors that escape as unhandled promise rejections.
- * build() is async and execute() does not wait for it (audit stratox F3).
+ * Render and collect render errors: the logged ones (audit stratox F3, fixed) and any that
+ * escape as unhandled promise rejections.
  * @param  {Stratox} stratox
  * @return {Promise<{ output: string, errors: Error[] }>}
  */
 async function executeAndCatch(stratox) {
   const errors = [];
   const record = (error) => errors.push(error);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(record);
   process.on('unhandledRejection', record);
   try {
     const output = stratox.execute();
@@ -44,6 +45,7 @@ async function executeAndCatch(stratox) {
     return { output, errors };
   } finally {
     process.off('unhandledRejection', record);
+    consoleError.mockRestore();
   }
 }
 

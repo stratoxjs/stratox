@@ -31,9 +31,6 @@ export default class Stratox {
 
   #observer;
 
-  // Did build() have to import the last component it looked up? (audit F43)
-  #lastLookupWasImport = false;
-
   // Has execute() rendered once? Until then, done and the blocks wait for the onload timer.
   #hasRendered = false;
 
@@ -630,7 +627,7 @@ export default class Stratox {
 
   /**
    * Build the response: find every component, import the missing ones from the "directory"
-   * config, and call `call` with the form builder when the components are there (see execute())
+   * config, and call `call` with the form builder once, when all of them are there (see execute())
    * @param  {callable} call
    * @return {Promise<void>} settles once every component has rendered (V-2)
    */
@@ -651,11 +648,26 @@ export default class Stratox {
     // Values are used to trigger magic methods
     this.#field.setValues(this.#values);
 
-    let dir = Stratox.getConfigs('directory');
-    if (!dir.endsWith('/')) dir += '/';
+    // Without imports this renders at once, so execute() can return the output (V-2)
+    const imports = this.#findImports(Handler);
+    if (imports.length > 0) {
+      await Promise.all(imports.map(({ key, file }) => this.#importComponent(Handler, key, file)));
+    }
+    if (typeof call === 'function') {
+      call(this.#field);
+    }
+  }
 
-    // Each component may load a module; collect them, so build() settles once all have rendered (V-2)
-    const loading = Object.entries(this.#components).map(async ([key, data]) => {
+  /**
+   * Find the components that build() has to import from the "directory" config.
+   * "Card#key" renders the component registered as "Card" if there is one: it is registered
+   * under its key here. Otherwise it renders the module Card.js.
+   * @param  {StratoxBuilder} Handler  The form handler class
+   * @return {Array<{ key: string, file: string }>}
+   */
+  #findImports(Handler) {
+    const imports = [];
+    Object.entries(this.#components).forEach(([key, data]) => {
       if (this.#field.hasComponent(data.type)) {
         return;
       }
@@ -663,35 +675,40 @@ export default class Stratox {
         console.warn(`To use the field item ${data.type} you need to specify a formHandler in config!`);
         return;
       }
-      // "Card#key" renders the component registered as "Card", or the module Card.js
       const file = key.split('#')[0];
       const component = this.#field.hasComponent(file);
       if (typeof component === 'function') {
         Handler.setComponent(key, component);
-        this.#lastLookupWasImport = false;
         return;
       }
-      this.#lastLookupWasImport = true;
-      const module = await import(/* @vite-ignore */ `${dir}${file}.js${this.#cacheParam()}`);
-      Object.entries(module).forEach((entry) => {
-        Handler.setComponent(key, entry);
-      });
-      call(this.#field);
+      imports.push({ key, file });
     });
+    return imports;
+  }
 
-    // Every import calls back once loaded. Whether to call back now as well depends only on
-    // the last component looked up, not on all of them (audit F43).
-    if (typeof call === 'function' && !this.#lastLookupWasImport) {
-      call(this.#field);
-    }
-    await Promise.all(loading);
+  /**
+   * Import a component module from the "directory" config and register it under `key`
+   * @param  {StratoxBuilder} Handler  The form handler class
+   * @param  {string} key   The view key, e.g. "Card#key"
+   * @param  {string} file  The file name without ".js", e.g. "Card"
+   * @return {Promise<void>}
+   */
+  async #importComponent(Handler, key, file) {
+    let dir = Stratox.getConfigs('directory');
+    if (!dir.endsWith('/')) dir += '/';
+    const module = await import(/* @vite-ignore */ `${dir}${file}.js${this.#cacheParam()}`);
+    Object.entries(module).forEach((entry) => {
+      Handler.setComponent(key, entry);
+    });
   }
 
   /**
    * Build, process and execute to DOM
    *
    * Render flow: the first execute() gives the views to an observer and calls build(), which
-   * calls #startRendering() once the components are there (once per imported module, audit F43).
+   * calls #startRendering() once, when every component is there: at once if none has to be
+   * imported, otherwise after all imports (V-2, audit F43). A component error is logged and
+   * rejects ready(); it is not left as an unhandled rejection (audit F3).
    * #startRendering() makes every notify of the observer render, renders, calls `call`, starts
    * the form events and, after a timer, calls done with "load", onload and the blocks. Later
    * execute() and update() calls notify the observer; those renders call done with "update"
@@ -709,6 +726,7 @@ export default class Stratox {
     this.#prepareViews();
     this.#observer = new StratoxObserver(this.#components);
     this.#ready = this.build((field) => this.#startRendering(field, call));
+    this.#ready.catch((error) => console.error(error));
     return this.getResponse();
   }
 

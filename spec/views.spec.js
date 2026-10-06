@@ -23,7 +23,7 @@ function myTestComponentPartial({ props, view }) {
 
 /**
  * Run execute() and wait for its callback, which is called once the views are built.
- * execute() returns no promise (audit stratox F3), so the callback resolves one instead.
+ * execute() returns the output string, not a promise, so the callback resolves one instead.
  * @param  {Stratox} stratox
  * @return {Promise<string>} the response at the time the callback ran
  */

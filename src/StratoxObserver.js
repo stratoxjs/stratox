@@ -60,14 +60,13 @@ export default class StratoxObserver {
      * @return {void}
      */
   notify() {
-    const inst = this;
     if (typeof this.#callables === 'object') {
       this.#callables.forEach((fn) => {
-        fn(inst.#data);
+        fn(this.#data);
       });
     }
     if (typeof StratoxObserver.#hook === 'function') {
-      StratoxObserver.#hook(inst.#data);
+      StratoxObserver.#hook(this.#data);
     }
   }
 

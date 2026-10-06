@@ -1,0 +1,57 @@
+/*
+ * A plain look for the class names the built-in form template (StratoxTemplate) writes.
+ * The library ships no CSS; copy this file, or write your own rules for these classes.
+ */
+:root {
+  --text: #1d2330;
+  --muted: #5d6677;
+  --line: #d5dae3;
+  --soft: #f4f6f9;
+  --accent: #2f5bd3;
+}
+
+.mb-15 { margin-bottom: 15px; }
+.mb-20 { margin-bottom: 20px; }
+.w-full { width: 100%; }
+.hide { display: none; }
+label { display: block; font-weight: 600; margin-bottom: 4px; }
+label.items { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; font-weight: 400; }
+.description.legend { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]), select, textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+textarea { min-height: 70px; }
+.relative { position: relative; }
+.absolute { position: absolute; }
+.z-10 { z-index: 10; }
+.card-3 { background: var(--soft); }
+.rounded { border-radius: 8px; }
+.border { border: 1px solid var(--line); }
+.border-primary { border-color: #b9c6ea; }
+.group { padding: 22px 16px 16px; margin-top: 14px; }
+.group .group { background: #fff; }
+.group .group .group { background: var(--soft); }
+.top-0 { top: 0; }
+.bottom-0 { bottom: 0; }
+.right-0 { right: 0; }
+.left-1\/2 { left: 50%; }
+.-translate-x-2\/4.-translate-y-2\/4 { transform: translate(-50%, -50%); }
+.-translate-x-2\/4.translate-y-2\/4 { transform: translate(-50%, 50%); }
+.form-group-icon {
+  display: inline-flex;
+  padding: 6px;
+  color: var(--accent);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.form-group-icon:hover { background: var(--accent); color: #fff; }
+.wa-field-group-delete-btn { transform: translate(35%, -35%); }
+.submit { display: flex; justify-content: flex-end; }
+.button { padding: 10px 22px; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
+.bg-primary { background: var(--accent); color: #fff; }

@@ -2,6 +2,7 @@ import {
   afterAll, beforeAll, beforeEach, describe, expect, test,
 } from 'vitest';
 import { Stratox, StratoxTemplate, html } from '../../src/index';
+import nestedFormSource from '../fixtures/json/nested-form.json?raw';
 
 // Roadmap 2.13: critical paths in real browsers (Chromium, Firefox, WebKit), run with
 // `npm run test:browser`. The same behaviour is tested in more detail in happy-dom;
@@ -176,5 +177,88 @@ describe('group fields with several rows', () => {
     app().querySelector('input[name="tags[]"][value="a"]').click();
 
     expect(values.tags).toEqual(['a', 'b']);
+  });
+});
+
+/**
+ * Parse posted form data the way PHP fills $_POST: "a[0][b][]" becomes { a: [{ b: [...] }] }.
+ * @param  {FormData} formData
+ * @return {object}
+ */
+function parsePosted(formData) {
+  const posted = {};
+  [...formData.entries()].forEach(([name, value]) => {
+    const keys = name.replace(/\]/g, '').split('[');
+    let target = posted;
+    keys.forEach((key, index) => {
+      if (index === keys.length - 1) {
+        if (key === '') {
+          target.push(value);
+        } else {
+          target[key] = value;
+        }
+        return;
+      }
+      const next = keys[index + 1];
+      if (target[key] === undefined) {
+        target[key] = (next === '' || /^\d+$/.test(next)) ? [] : {};
+      }
+      target = target[key];
+    });
+  });
+  return posted;
+}
+
+describe('a form built from JSON, groups nested three levels (D-033)', () => {
+  beforeAll(() => {
+    Stratox.setComponent('JsonIntro', ({ props }) => html`<h2>${props.headline}</h2>`);
+    Stratox.setComponent('JsonNote', ({ props }) => html`<small>${props.text}</small>`);
+  });
+
+  /**
+   * Render the JSON fixture into #app inside a <form>.
+   * @return {Promise<Stratox>}
+   */
+  async function mountJsonForm() {
+    const { fields, values } = JSON.parse(nestedFormSource);
+    document.body.innerHTML = '<form id="form"><div id="app"></div></form>';
+    return mount((form) => {
+      Object.entries(fields).forEach(([name, definition]) => form.form(name, definition));
+    }, values);
+  }
+
+  const posted = () => parsePosted(new FormData(document.getElementById('form')));
+
+  test('the browser posts names a PHP backend parses into the JSON structure', async () => {
+    await mountJsonForm();
+
+    expect(posted()).toEqual({
+      name: 'Jane',
+      level: '2',
+      sections: [
+        { title: 'S1', tags: ['a', 'b'], rows: [{ label: 'R1', cells: [{ value: 'c1' }, { value: 'c2' }] }] },
+        { title: 'S2', rows: [{ label: 'R2', cells: [{ value: '' }] }, { label: 'R3', cells: [{ value: 'c3' }] }] },
+      ],
+    });
+  });
+
+  test('typing, a checkbox click, adding an inner row and deleting an outer row keep values and page in step', async () => {
+    const stratox = await mountJsonForm();
+    const deepInput = app().querySelector('[name="sections[1][rows][1][cells][0][value]"]');
+    deepInput.value = 'typed';
+    deepInput.dispatchEvent(new Event('input', { bubbles: true }));
+    app().querySelector('[name="sections[1][tags][]"][value="b"]').click();
+
+    app().querySelector('.wa-field-group-btn.after[data-name="sections,1,rows,1,cells"]').click();
+    await nextTick();
+    app().querySelector('.wa-field-group-delete-btn[data-name="sections"][data-position="0"]').click();
+    await nextTick();
+
+    expect(stratox.getValues().sections).toEqual([
+      { title: 'S2', tags: ['b'], rows: [{ label: 'R2', cells: [{}] }, { label: 'R3', cells: [{ value: 'typed' }, {}] }] },
+    ]);
+    expect(posted().sections).toEqual([
+      { title: 'S2', tags: ['b'], rows: [{ label: 'R2', cells: [{ value: '' }] }, { label: 'R3', cells: [{ value: 'typed' }, { value: '' }] }] },
+    ]);
   });
 });

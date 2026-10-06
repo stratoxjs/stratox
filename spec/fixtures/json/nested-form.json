@@ -1,0 +1,39 @@
+{
+  "fields": {
+    "intro": { "type": "JsonIntro", "data": { "headline": "Apply <now>" } },
+    "name": { "type": "text", "label": "Name", "attr": { "required": true } },
+    "level": { "type": "select", "label": "Level", "items": { "1": "Beginner", "2": "Expert" } },
+    "sections": {
+      "type": "group",
+      "label": "Sections",
+      "config": { "nestedNames": true, "controls": true },
+      "fields": {
+        "title": { "type": "text", "label": "Section title" },
+        "tags": { "type": "checkbox", "items": { "a": "A", "b": "B" } },
+        "rows": {
+          "type": "group",
+          "config": { "nestedNames": true, "controls": true },
+          "fields": {
+            "label": { "type": "text" },
+            "cells": {
+              "type": "group",
+              "config": { "nestedNames": true, "controls": true },
+              "fields": {
+                "value": { "type": "text" },
+                "note": { "type": "JsonNote", "data": { "text": "cell" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "values": {
+    "name": "Jane",
+    "level": 2,
+    "sections": [
+      { "title": "S1", "tags": ["a", "b"], "rows": [{ "label": "R1", "cells": [{ "value": "c1" }, { "value": "c2" }] }] },
+      { "title": "S2", "rows": [{ "label": "R2" }, { "label": "R3", "cells": [{ "value": "c3" }] }] }
+    ]
+  }
+}

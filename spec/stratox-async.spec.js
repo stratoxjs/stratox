@@ -215,7 +215,7 @@ describe('errors (audit stratox F3, fixed)', () => {
 });
 
 describe('cache (audit stratox F17)', () => {
-  test('with cache false, a new key in a later instance imports the module again as a new module instance', async () => {
+  test('with cache false, a new key in a later view of the same app does not import the module again (audit stratox F17, fixed in part, D-042)', async () => {
     const first = new Stratox();
     first.view('AsyncFirst#cacheA', { text: 'a' });
     await executeUntil(first);
@@ -224,6 +224,20 @@ describe('cache (audit stratox F17)', () => {
 
     const second = new Stratox();
     second.view('AsyncFirst#cacheB', { text: 'b' });
+    await executeUntil(second);
+
+    expect(globalThis.asyncFirstLoads).toBe(loads);
+  });
+
+  test('with cache false, another app imports the module again as a new module instance (audit stratox F17)', async () => {
+    const first = new Stratox();
+    first.view('AsyncFirst#cacheOtherA', { text: 'a' });
+    await executeUntil(first);
+    const loads = globalThis.asyncFirstLoads;
+    await nextMillisecond();
+
+    const second = new Stratox(null, Stratox.createApp({ directory: '/spec/fixtures/', cache: false }));
+    second.view('AsyncFirst#cacheOtherB', { text: 'b' });
     await executeUntil(second);
 
     expect(globalThis.asyncFirstLoads).toBe(loads + 1);

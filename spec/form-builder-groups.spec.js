@@ -5,7 +5,6 @@ import {
 import {
   Stratox, StratoxTemplate, html,
 } from '../src/index';
-import StratoxBuilder from '../src/StratoxBuilder';
 
 // Roadmap 2.10 (c): group fields (repeaters) and the names of their fields, to two levels (D-020).
 // A group binds its events to the DOM after rendering, so this file runs in happy-dom with a
@@ -18,11 +17,12 @@ let handlers;
  * Build a form in a fresh #app element and return the rendered HTML.
  * @param  {function} build  gets the Stratox instance
  * @param  {object}   values optional values for setValues
+ * @param  {StratoxApp} app   optional app; the default app when left out (D-042)
  * @return {string}
  */
-function render(build, values) {
+function render(build, values, app) {
   document.body.innerHTML = '<div id="app"></div>';
-  const stratox = new Stratox('#app');
+  const stratox = new Stratox('#app', app);
   build(stratox);
   if (values) stratox.setValues(values);
   return stratox.execute();
@@ -125,15 +125,12 @@ describe('a group, one level', () => {
 
   test('a registered component can be a child and gets its data as props', () => {
     function GroupHeadline({ props }) { return html`<h2>${props.headline}</h2>`; }
-    Stratox.setComponent('groupHeadline', GroupHeadline);
-    try {
-      const output = render((form) => form.form('rows', { type: 'group' })
-        .setFields({ intro: { type: 'groupHeadline', data: { headline: 'Rows' } } }));
+    const app = Stratox.createApp({ handlers: Stratox.getConfigs('handlers') });
+    app.setComponent('groupHeadline', GroupHeadline);
+    const output = render((form) => form.form('rows', { type: 'group' })
+      .setFields({ intro: { type: 'groupHeadline', data: { headline: 'Rows' } } }), undefined, app);
 
-      expect(output).toContain('<div id="wa-fi-view-0-group" class="mb-20 wa-advanced-grouped-field"><h2>Rows</h2></div>');
-    } finally {
-      delete StratoxBuilder.factory.groupHeadline;
-    }
+    expect(output).toContain('<div id="wa-fi-view-0-group" class="mb-20 wa-advanced-grouped-field"><h2>Rows</h2></div>');
   });
 
   test('a form() item passed to setFields renders only inside the group (audit stratox F37, fixed)', () => {

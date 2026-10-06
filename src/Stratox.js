@@ -842,14 +842,19 @@ export default class Stratox {
   }
 
   /**
-   * Is the element one of this form's? Forms without a root element share body for their events,
-   * so an element marked by another form is not this one's. Unmarked elements count as this form's (audit F42).
+   * Is the element one of this form's? A form without a root element listens on body, so it only takes
+   * elements inside its own marked containers: not other forms' fields, not other inputs on the page
+   * (audit F42, F48). A form with a root element only hears its root; there an element marked by
+   * another form is not this one's.
    * @param  {Element} element
    * @return {boolean}
    */
   #ownsElement(element) {
     const marked = element.closest('[data-stratox]');
-    return !marked || marked.dataset.stratox === this.#formMarker;
+    if (this.#formMarker) {
+      return marked?.dataset.stratox === this.#formMarker;
+    }
+    return !marked;
   }
 
   /**

@@ -262,3 +262,30 @@ describe('a form built from JSON, groups nested three levels (D-033)', () => {
     ]);
   });
 });
+
+describe('a form without a root element on a page with other inputs (audit stratox F48, fixed)', () => {
+  test('typing in a plain input elsewhere on the page raises no error and leaves the form\'s values alone', async () => {
+    document.body.innerHTML = '<input id="search"><div id="loose"></div>';
+    const looseValues = { rows: [{}] };
+    const loose = new Stratox();
+    loose.form('rows', { type: 'group', config: { nestedNames: true }, fields: { title: { type: 'text' } } });
+    loose.setValues(looseValues);
+    document.getElementById('loose').innerHTML = loose.execute();
+    await nextTick();
+    const errors = [];
+    const record = (event) => errors.push(event.message);
+    window.addEventListener('error', record);
+
+    const search = document.getElementById('search');
+    search.value = 'query';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const own = document.querySelector('#loose [name="rows[0][title]"]');
+    own.value = 'typed';
+    own.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    window.removeEventListener('error', record);
+
+    expect(errors).toEqual([]);
+    expect(looseValues).toEqual({ rows: [{ title: 'typed' }] });
+  });
+});

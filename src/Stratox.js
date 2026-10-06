@@ -580,6 +580,8 @@ export default class Stratox {
   setValues(values) {
     if (typeof values !== 'object') throw new Error('The argument 1 has to be an object');
     this.#values = values;
+    // After execute() the builder holds the values too; give it the new object, so the next render shows it (audit F46)
+    this.#field?.setValues(values);
   }
 
   /**

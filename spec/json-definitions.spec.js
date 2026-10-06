@@ -313,7 +313,7 @@ describe('views from JSON', () => {
   });
 });
 
-describe('gaps found while testing JSON definitions', () => {
+describe('gaps found while testing JSON definitions, and their fixes', () => {
   test('a form field naming a component that is only in the directory renders nothing (audit stratox F45)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -346,7 +346,7 @@ describe('gaps found while testing JSON definitions', () => {
     expect(errors).toEqual(['The component/view named "AsyncSecond" does not exist.']);
   });
 
-  test('setValues() after execute() changes getValues(), but update() renders the old values (audit stratox F46)', async () => {
+  test('setValues() after execute() is shown by the next update() (audit stratox F46, fixed)', async () => {
     document.body.innerHTML = '<div id="app"></div>';
     const stratox = new Stratox('#app');
     stratox.form('name', { type: 'text' });
@@ -358,7 +358,27 @@ describe('gaps found while testing JSON definitions', () => {
     stratox.update();
 
     expect(stratox.getValues()).toEqual({ name: 'second' });
-    expect(app().querySelector('[name="name"]').getAttribute('value')).toBe('first');
+    expect(app().querySelector('[name="name"]').getAttribute('value')).toBe('second');
+  });
+
+  test('new values with more group rows render those rows, and typing goes into the new values (audit stratox F46, fixed)', async () => {
+    const { fields, values } = nestedForm();
+    document.body.innerHTML = '<div id="app"></div>';
+    const stratox = buildFields(new Stratox('#app'), fields);
+    stratox.setValues(values);
+    stratox.execute();
+    await nextTick();
+    const fromBackend = { name: 'Updated', sections: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] };
+
+    stratox.setValues(fromBackend);
+    stratox.update();
+    await nextTick();
+    typeInto(app().querySelector('[name="sections[2][title]"]'), 'C typed');
+
+    expect(fieldNames().filter((name) => name.endsWith('[title]'))).toEqual(['sections[0][title]', 'sections[1][title]', 'sections[2][title]']);
+    expect(app().querySelector('[name="name"]').getAttribute('value')).toBe('Updated');
+    expect(fromBackend.sections[2].title).toBe('C typed');
+    expect(stratox.getValues()).toBe(fromBackend);
   });
 
   test('a form without a root element also takes the input of a form with one (audit stratox F48)', async () => {

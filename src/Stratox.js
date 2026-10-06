@@ -11,7 +11,7 @@ import StratoxContainer from './StratoxContainer.js';
 import StratoxBuilder from './StratoxBuilder.js';
 import StratoxObserver from './StratoxObserver.js';
 import StratoxItem from './StratoxItem.js';
-import { addHandler, clearHandlers } from './StratoxHandlers.js';
+import { addHandler, addDelegatedHandler, clearHandlers } from './StratoxHandlers.js';
 import { SafeHtml } from './StratoxHtml.js';
 import { morphInto } from './StratoxMorph.js';
 
@@ -526,6 +526,28 @@ export default class Stratox {
         fn.apply(inst, [data, inst, item, event]);
       }, (update !== false));
     });
+  }
+
+  /**
+   * Handle an event without inline JavaScript: write the returned attribute inside a tag,
+   * <button ${view.on('click', fn)}>. The callback and update work as in bind(), but the
+   * default action is not prevented; fn calls event.preventDefault() when it needs to (D-044).
+   * @param  {string}   eventName  e.g. "click", "input", "change", "submit"
+   * @param  {function} fn         (props, view, item, event), this is the view
+   * @param  {boolean}  update     false: change the data without rendering again
+   * @return {SafeHtml} e.g. data-stratox-click="7"
+   */
+  on(eventName, fn, update) {
+    if (typeof eventName !== 'string' || !/^[a-z]+$/.test(eventName)) {
+      throw new Error(`Argument 1 (eventName) has to be an event name in lowercase letters, such as "click"; got "${String(eventName)}".`);
+    }
+    // Registered with the view, so it is replaced on the view's next render (audit F10)
+    const attribute = addDelegatedHandler(this, eventName, (event) => {
+      this.updateAll((data, item) => {
+        fn.apply(this, [data, this, item, event]);
+      }, (update !== false));
+    });
+    return new SafeHtml(attribute);
   }
 
   /**

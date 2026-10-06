@@ -13,6 +13,7 @@ import StratoxObserver from './StratoxObserver.js';
 import StratoxItem from './StratoxItem.js';
 import { addHandler, clearHandlers } from './StratoxHandlers.js';
 import { SafeHtml } from './StratoxHtml.js';
+import { morphInto } from './StratoxMorph.js';
 
 // What each app counts, kept out of StratoxApp's public API (D-042)
 const appCounters = new WeakMap();
@@ -900,20 +901,18 @@ export default class Stratox {
         inst.editFieldValue(key, value);
       });
 
-      inst.bindEvent(elem, 'click', '.wa-field-group-btn', (e, target) => {
+      // One listener decides add or delete before anything renders: an update changes elements
+      // in place (D-043), so a second listener could see the clicked button turned into another one
+      inst.bindEvent(elem, 'click', '.wa-field-group-btn, .wa-field-group-delete-btn', (e, target) => {
         if (!inst.#ownsElement(target)) return;
         e.preventDefault();
         const key = target.dataset.name;
         const pos = parseInt(target.dataset.position, 10);
-        inst.addGroupField(key, pos, target.classList.contains('after'));
-      });
-
-      inst.bindEvent(elem, 'click', '.wa-field-group-delete-btn', (e, target) => {
-        if (!inst.#ownsElement(target)) return;
-        e.preventDefault();
-        const key = target.dataset.name;
-        const pos = parseInt(target.dataset.position, 10);
-        inst.deleteGroupField(key, pos);
+        if (target.classList.contains('wa-field-group-delete-btn')) {
+          inst.deleteGroupField(key, pos);
+        } else {
+          inst.addGroupField(key, pos, target.classList.contains('after'));
+        }
       });
     });
   }
@@ -1091,18 +1090,27 @@ export default class Stratox {
   }
 
   /**
-   * Insert HTML into main rect
+   * Write HTML into the view's element(s). Content that is there already is updated in place,
+   * so focus and typed text survive; the config morph: false replaces it instead (D-043).
    * @param  {string} out
    * @return {void}
    */
   html(out) {
-    const myElem = this.getElement();
-    if (myElem) {
-      myElem.forEach((elem) => {
-        const el = elem;
-        if (el) el.innerHTML = out;
-      });
+    const elements = this.getElement();
+    if (!elements) {
+      return;
     }
+    const morph = this.#app.getConfigs('morph') !== false;
+    elements.forEach((element) => {
+      if (!element) {
+        return;
+      }
+      if (morph && element.hasChildNodes()) {
+        morphInto(element, out);
+      } else {
+        element.innerHTML = out;
+      }
+    });
   }
 
   /**

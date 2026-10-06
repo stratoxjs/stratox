@@ -316,3 +316,61 @@ describe('components loaded from the directory config (V-2, audit stratox F45, f
     expect(app().querySelector('second').textContent).toBe('child');
   });
 });
+
+describe('updates keep focus and typed text (V-10, D-043)', () => {
+  test('typing in a view while it updates keeps focus, the cursor and the typed text', async () => {
+    const stratox = new Stratox('#app');
+    const item = stratox.view(function LiveSearch({ props }) {
+      return html`<input name="q" value=""><p>${props.hits} hits</p>`;
+    }, { hits: 0 });
+    stratox.execute();
+    await nextTick();
+    const input = app().querySelector('input');
+    input.focus();
+    input.value = 'stratox';
+    input.setSelectionRange(3, 3);
+
+    item.set({ hits: 7 }).update();
+    await nextTick();
+
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('stratox');
+    expect(input.selectionStart).toBe(3);
+    expect(app().querySelector('p').textContent).toBe('7 hits');
+  });
+
+  test('adding a group row keeps the field the user is typing in, with its cursor', async () => {
+    const values = { rows: [{ title: 'A' }, { title: 'B' }] };
+    const stratox = await mount((form) => form.form('rows', { type: 'group' })
+      .setFields({ title: { type: 'text' } })
+      .setConfig({ nestedNames: true, controls: true }), values);
+    const first = app().querySelector('[name="rows[0][title]"]');
+    first.focus();
+    first.value = 'Abc';
+    first.dispatchEvent(new Event('input', { bubbles: true }));
+    first.setSelectionRange(1, 1);
+
+    stratox.addGroupField('rows', 2, false);
+    await nextTick();
+
+    expect(app().querySelectorAll('[name$="[title]"]')).toHaveLength(3);
+    expect(document.activeElement).toBe(first);
+    expect(first.selectionStart).toBe(1);
+    expect(values.rows).toEqual([{ title: 'Abc' }, { title: 'B' }, {}]);
+  });
+
+  test('add-before still adds one row and delete still deletes one (D-043)', async () => {
+    const values = { rows: [{ title: 'A' }] };
+    await mount((form) => form.form('rows', { type: 'group' })
+      .setFields({ title: { type: 'text' } })
+      .setConfig({ nestedNames: true, controls: true }), values);
+
+    app().querySelector('.wa-field-group-btn.before').click();
+    await nextTick();
+    expect(values.rows).toEqual([{}, { title: 'A' }]);
+
+    app().querySelector('.wa-field-group-delete-btn[data-position="0"]').click();
+    await nextTick();
+    expect(values.rows).toEqual([{ title: 'A' }]);
+  });
+});

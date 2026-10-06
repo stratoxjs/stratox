@@ -24,6 +24,7 @@ function defaultConfigs() {
     },
     cache: false, // Automatically clear cache if is false on dynamic import
     popegation: true, // Automatic DOM popegation protection
+    morph: true, // Updates change only what differs, so focus and typed text survive (D-043)
   };
 }
 
@@ -44,7 +45,7 @@ export default class StratoxApp {
 
   /**
    * Change configs
-   * @param {object} configs  directory, handlers ({ fields, helper }), cache, propagation
+   * @param {object} configs  directory, handlers ({ fields, helper }), cache, propagation, morph
    * @return {self}
    */
   setConfigs(configs) {

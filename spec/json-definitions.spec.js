@@ -381,7 +381,7 @@ describe('gaps found while testing JSON definitions, and their fixes', () => {
     expect(stratox.getValues()).toBe(fromBackend);
   });
 
-  test('a form without a root element also takes the input of a form with one (audit stratox F48)', async () => {
+  test('a form without a root element leaves the input of a form with one alone (audit stratox F48, fixed)', async () => {
     document.body.innerHTML = '<div id="loose"></div><div id="app"></div>';
     const looseValues = { rows: [{}] };
     const loose = new Stratox();
@@ -394,10 +394,38 @@ describe('gaps found while testing JSON definitions, and their fixes', () => {
     rooted.execute();
     await nextTick();
 
+    typeInto(document.querySelector('#loose [name="rows[0][title]"]'), 'typed in the loose form');
     typeInto(app().querySelector('[name="rows[0][title]"]'), 'typed in the rooted form');
 
     expect(rooted.getValues()).toEqual({ rows: [{ title: 'typed in the rooted form' }] });
-    expect(looseValues).toEqual({ rows: [{ title: 'typed in the rooted form' }] });
+    expect(looseValues).toEqual({ rows: [{ title: 'typed in the loose form' }] });
+  });
+
+  test('typing in a plain input on the page does not reach a form without a root element (audit stratox F48, fixed)', async () => {
+    document.body.innerHTML = '<input id="search"><div id="loose"></div>';
+    const looseValues = { rows: [{}] };
+    const loose = new Stratox();
+    loose.form('rows', { type: 'group', config: { nestedNames: true }, fields: { title: { type: 'text' } } });
+    loose.setValues(looseValues);
+    document.getElementById('loose').innerHTML = loose.execute();
+    await nextTick();
+
+    expect(() => typeInto(document.getElementById('search'), 'query')).not.toThrow();
+    expect(looseValues).toEqual({ rows: [{}] });
+  });
+
+  test('a group button in a form without a root element still adds a row to that form (guard, audit stratox F48)', async () => {
+    document.body.innerHTML = '<div id="loose"></div>';
+    const looseValues = { rows: [{}] };
+    const loose = new Stratox();
+    loose.form('rows', { type: 'group', config: { nestedNames: true, controls: true }, fields: { title: { type: 'text' } } });
+    loose.setValues(looseValues);
+    document.getElementById('loose').innerHTML = loose.execute();
+    await nextTick();
+
+    click(document.querySelector('#loose .wa-field-group-btn.after'));
+
+    expect(looseValues.rows).toEqual([{}, {}]);
   });
 
   test('changing the values object in place shows on the next update (guard, audit stratox F46)', async () => {

@@ -205,48 +205,29 @@ describe('component arguments', () => {
     expect(received).toBe(stratox);
   });
 
-  test('a component with two or more parameters still gets positional arguments, deprecated (D-040)', () => {
+  test('a component with several parameters gets the object in the first, nothing else, and no warning (D-041)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let received;
-    function OldStyle(props, container, helper, builder) {
+    function FormerlyPositional(props, container, helper, builder) {
       received = { props, container, helper, builder };
-      return 'old';
+      return 'object';
     }
     const stratox = new Stratox();
-    stratox.view(OldStyle, { a: 1 });
+    stratox.view(FormerlyPositional, { a: 1 });
     const output = stratox.execute();
-    const warnings = warn.mock.calls.map((args) => args[0]);
+    const warned = warn.mock.calls.length;
     warn.mockRestore();
 
-    expect(output).toBe('old');
-    expect(received.props).toEqual({ a: 1 });
-    expect(received.container).toBe(Stratox.container);
+    expect(output).toBe('object');
+    expect(received.props.props).toEqual({ a: 1 });
+    expect(received.props.services).toBe(Stratox.container);
+    expect(received.container).toBeUndefined();
     expect(received.helper).toBeUndefined();
-    expect(received.builder.constructor.name).toBe('StratoxBuilder');
-    expect(warnings).toEqual([
-      'Stratox: the component "OldStyle" takes positional arguments (props, container, helper, builder). '
-      + 'They are deprecated and will be removed; take one object instead: ({ props, services, helper, context }).',
-    ]);
+    expect(received.builder).toBeUndefined();
+    expect(warned).toBe(0);
   });
 
-  test('the deprecation warning comes once per component, not on every render (D-040)', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    function OldStyleTwice(props, container) { return `n=${props.n}`; }
-    const stratox = new Stratox();
-    const item = stratox.view(OldStyleTwice, { n: 1 });
-    stratox.execute();
-    item.set({ n: 2 }).update();
-    const second = new Stratox();
-    second.view(OldStyleTwice, { n: 3 });
-    second.execute();
-    const count = warn.mock.calls.length;
-    warn.mockRestore();
-
-    expect(stratox.getResponse()).toBe('n=2');
-    expect(count).toBe(1);
-  });
-
-  test('a component with one parameter gets the object, whatever its name (V-3, D-040)', () => {
+  test('a component with one parameter gets the object, whatever its name (V-3, D-041)', () => {
     function OneParameter(args) { return `${args.props.a} ${typeof args.services.get}`; }
     const stratox = new Stratox();
     stratox.view(OneParameter, { a: 1 });
@@ -722,9 +703,8 @@ describe('escaping by default (D-030; audit stratox F11, fixed)', () => {
     expect(stratox.execute()).toBe('<em>trusted</em>');
   });
 
-  test('an old-style positional component is escaped the same way (D-030)', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    function PositionalMarkup(props, container) { return `<b>${props.text}</b>`; }
+  test('a plain string from a component is escaped whatever its parameters (D-030, D-041)', () => {
+    function PositionalMarkup(args, unused) { return `<b>${args.props.text}</b>`; }
     const stratox = new Stratox();
     stratox.view(PositionalMarkup, { text: 'x' });
 

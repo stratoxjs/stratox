@@ -7,8 +7,8 @@ import nestedFormSource from './fixtures/json/nested-form.json?raw';
 
 // D-033: forms and views built from JSON, the way a backend sends a definition saved in a
 // database. Every definition here goes through JSON.parse, so nothing but JSON data is used.
-// Components cannot travel in JSON, so they are registered by name (or loaded from the
-// "directory" config, which only works for views: audit stratox F45).
+// Components cannot travel in JSON, so they are registered by name or loaded from the
+// "directory" config (for form fields and group children too since audit stratox F45 was fixed).
 
 let handlers;
 let directory;
@@ -323,36 +323,46 @@ describe('views from JSON', () => {
 });
 
 describe('gaps found while testing JSON definitions, and their fixes', () => {
-  test('a form field naming a component that is only in the directory renders nothing (audit stratox F45)', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  test('a form field naming a component that is only in the directory loads it and renders it (audit stratox F45, fixed)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const stratox = new Stratox();
     stratox.form('first', { type: 'AsyncFirst', data: { text: 'x' } });
 
     const output = stratox.execute();
     await stratox.ready();
-    const warnings = warn.mock.calls.map((args) => args[0]);
     const errors = error.mock.calls.map((args) => args[0]);
-    warn.mockRestore();
     error.mockRestore();
 
     expect(output).toBe('');
-    expect(warnings).toEqual(['To use the field item AsyncFirst you need to specify a formHandler in config!']);
-    expect(errors).toEqual(['The component/view named "AsyncFirst" does not exist.']);
+    expect(stratox.getResponse()).toBe('<first>x</first>');
+    expect(errors).toEqual([]);
   });
 
-  test('a group child naming a component that is only in the directory renders nothing (audit stratox F45)', async () => {
+  test('a group child naming a component that is only in the directory loads it, at any depth (audit stratox F45, fixed)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const stratox = new Stratox();
-    stratox.form('rows', { type: 'group', fields: { card: { type: 'AsyncSecond', data: { text: 'x' } } } });
+    const inner = { type: 'group', fields: { card: { type: 'AsyncSecond', data: { text: 'deep' } } } };
+    stratox.form('rows', { type: 'group', fields: { inner } });
 
-    const output = stratox.execute();
+    stratox.execute();
     await stratox.ready();
     const errors = error.mock.calls.map((args) => args[0]);
     error.mockRestore();
 
-    expect(output).not.toContain('<second>');
-    expect(errors).toEqual(['The component/view named "AsyncSecond" does not exist.']);
+    expect(stratox.getResponse()).toContain('<second>deep</second>');
+    expect(errors).toEqual([]);
+  });
+
+  test('a definition from JSON with a type from the directory renders like a registered one (audit stratox F45, fixed)', async () => {
+    const definition = JSON.parse('{ "speaker": { "type": "AsyncSecond", "data": { "text": "from JSON" } }, "email": { "type": "text" } }');
+    const stratox = new Stratox();
+    Object.entries(definition).forEach(([name, field]) => stratox.form(name, field));
+
+    stratox.execute();
+    await stratox.ready();
+
+    expect(stratox.getResponse()).toContain('<second>from JSON</second>');
+    expect(stratox.getResponse()).toContain('name="email"');
   });
 
   test('setValues() after execute() is shown by the next update() (audit stratox F46, fixed)', async () => {

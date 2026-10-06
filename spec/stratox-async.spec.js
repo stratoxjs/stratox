@@ -1,13 +1,13 @@
 import {
-  afterAll, beforeAll, describe, expect, test, vi,
+  afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi,
 } from 'vitest';
 import {
   Stratox, html,
 } from '../src/index';
 
 // Roadmap 2.12: components loaded with a dynamic import from the "directory" config
-// (fixtures in spec/fixtures/). execute() returns no promise (audit stratox F3), so the
-// tests wrap its callback in one, with a timeout.
+// (fixtures in spec/fixtures/). execute() returns the output string, not a promise, so the
+// tests wrap its callback in one, with a timeout, or wait with ready() (V-2).
 // A loaded component stays registered globally under its view key (audit stratox F1),
 // so every test uses its own key ("File#key") to make the import happen.
 
@@ -34,22 +34,27 @@ function executeUntil(stratox, times = 1) {
 }
 
 /**
- * Run execute(), wait, and collect callback responses and unhandled rejections.
+ * Run execute(), wait, and collect callback responses, logged errors and unhandled rejections.
  * For views whose callback never runs.
  * @param  {Stratox} stratox
- * @return {Promise<{ returned: string, responses: string[], errors: Error[] }>}
+ * @return {Promise<{ returned: string, responses: string[], logged: Error[], unhandled: Error[] }>}
  */
 async function executeAndWait(stratox) {
   const responses = [];
-  const errors = [];
-  const record = (error) => errors.push(error);
+  const unhandled = [];
+  const record = (error) => unhandled.push(error);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   process.on('unhandledRejection', record);
   try {
     const returned = stratox.execute(() => responses.push(stratox.getResponse()));
     await new Promise((resolve) => { setTimeout(resolve, 100); });
-    return { returned, responses, errors };
+    const logged = error.mock.calls.map((args) => args[0]);
+    return {
+      returned, responses, logged, unhandled,
+    };
   } finally {
     process.off('unhandledRejection', record);
+    error.mockRestore();
   }
 }
 
@@ -112,56 +117,37 @@ describe('one async component', () => {
   });
 });
 
-describe('two async components in one view (audit stratox F43)', () => {
-  test('the callback runs once per module; the last run has both outputs in view order', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+describe('two async components in one view (audit stratox F43, fixed)', () => {
+  test('the callback runs once, after both modules have loaded, with both outputs in view order', async () => {
     const stratox = new Stratox();
     stratox.view('AsyncFirst#pair', { text: '1' });
     stratox.view('AsyncSecond#pair', { text: '2' });
 
-    const responses = await executeUntil(stratox, 2);
-    error.mockRestore();
+    const { returned, responses, logged } = await executeAndWait(stratox);
 
-    expect(responses.at(-1)).toBe('<first>1</first><second>2</second>');
+    expect(returned).toBe('');
+    expect(responses).toEqual(['<first>1</first><second>2</second>']);
+    expect(logged).toEqual([]);
   });
 
-  test('the first run renders before the other module has loaded and logs it as missing', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const stratox = new Stratox();
-    stratox.view('AsyncFirst#early', { text: '1' });
-    stratox.view('AsyncSecond#early', { text: '2' });
-
-    const [firstRun] = await executeUntil(stratox, 2);
-    const logged = error.mock.calls.map((args) => args[0]);
-    error.mockRestore();
-
-    expect(['<first>1</first>', '<second>2</second>']).toContain(firstRun);
-    expect(logged).toHaveLength(1);
-    expect(logged[0]).toMatch(/^The component\/view named "Async(First|Second)#early" does not exist\.$/);
-  });
-
-  test('done runs with "load" once per module', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  test('done runs with "load" once', async () => {
     const kinds = [];
     const stratox = new Stratox();
     stratox.view('AsyncFirst#done', { text: '1' });
     stratox.view('AsyncSecond#done', { text: '2' });
     stratox.done((field, observer, kind) => kinds.push(kind));
 
-    await executeUntil(stratox, 2);
+    await executeUntil(stratox);
     await nextMillisecond();
-    error.mockRestore();
 
-    expect(kinds.filter((kind) => kind === 'load')).toHaveLength(2);
+    expect(kinds).toEqual(['load']);
   });
 
   test('after both have loaded, an update renders both again', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const stratox = new Stratox();
     stratox.view('AsyncFirst#update', { text: '1' });
     const second = stratox.view('AsyncSecond#update', { text: '2' });
-    await executeUntil(stratox, 2);
-    error.mockRestore();
+    await executeUntil(stratox);
 
     second.set({ text: 'changed' }).update();
 
@@ -170,8 +156,8 @@ describe('two async components in one view (audit stratox F43)', () => {
 });
 
 describe('a registered and an async component in one view', () => {
-  // A component found by its file name ("MixSync" for "MixSync#key") is registered at once.
-  // Whether execute() calls back at once depends on the last such lookup (audit stratox F43).
+  // A component found by its file name ("MixSync" for "MixSync#key") is registered at once;
+  // the view still renders only after the module has loaded, whatever the order (audit stratox F43, fixed).
   beforeAll(() => {
     Stratox.setComponent('MixSync', ({ props }) => html`<sync>${props.text}</sync>`);
   });
@@ -187,41 +173,44 @@ describe('a registered and an async component in one view', () => {
     expect(responses).toEqual(['<sync>2</sync><first>1</first>']);
   });
 
-  test('registered last: the callback runs at once and again after the module has loaded (guard, roadmap 4.3)', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  test('registered last: the callback also runs only after the module has loaded (audit stratox F43, fixed)', async () => {
     const stratox = new Stratox();
     stratox.view('AsyncFirst#first', { text: '1' });
     stratox.view('MixSync#first', { text: '2' });
 
-    const { returned, responses } = await executeAndWait(stratox);
-    error.mockRestore();
+    const { returned, responses, logged } = await executeAndWait(stratox);
 
-    expect(returned).toBe('<sync>2</sync>');
-    expect(responses).toEqual(['<sync>2</sync>', '<first>1</first><sync>2</sync>']);
+    expect(returned).toBe('');
+    expect(responses).toEqual(['<first>1</first><sync>2</sync>']);
+    expect(logged).toEqual([]);
   });
 });
 
-describe('errors (audit stratox F3)', () => {
-  test('a component that throws renders nothing, the callback never runs and the error escapes as a rejection', async () => {
+describe('errors (audit stratox F3, fixed)', () => {
+  test('a component that throws renders nothing, the callback never runs and the error is logged, not left unhandled', async () => {
     const stratox = new Stratox();
     stratox.view('AsyncThrows#throws', {});
 
-    const { returned, responses, errors } = await executeAndWait(stratox);
+    const {
+      returned, responses, logged, unhandled,
+    } = await executeAndWait(stratox);
 
     expect(returned).toBe('');
     expect(responses).toEqual([]);
-    expect(errors.map((error) => error.message)).toEqual(['AsyncThrows failed']);
+    expect(logged.map((error) => error.message)).toEqual(['AsyncThrows failed']);
+    expect(unhandled).toEqual([]);
   });
 
-  test('a missing module: the callback never runs and the import error escapes as a rejection', async () => {
+  test('a missing module: the callback never runs and the import error is logged, not left unhandled', async () => {
     const stratox = new Stratox();
     stratox.view('AsyncMissing#missing', {});
 
-    const { responses, errors } = await executeAndWait(stratox);
+    const { responses, logged, unhandled } = await executeAndWait(stratox);
 
     expect(responses).toEqual([]);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].message).toContain('/spec/fixtures/AsyncMissing.js?v=');
+    expect(logged).toHaveLength(1);
+    expect(logged[0].message).toContain('/spec/fixtures/AsyncMissing.js?v=');
+    expect(unhandled).toEqual([]);
   });
 });
 
@@ -261,6 +250,15 @@ describe('cache (audit stratox F17)', () => {
 });
 
 describe('ready() (V-2)', () => {
+  // A component error is also logged (audit stratox F3, fixed); keep the test output clean
+  let consoleError;
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    consoleError.mockRestore();
+  });
+
   test('resolves once an async component has rendered', async () => {
     const stratox = new Stratox();
     stratox.view('AsyncFirst#ready', { text: 'r' });
@@ -273,14 +271,12 @@ describe('ready() (V-2)', () => {
   });
 
   test('with two async components, resolves once both have rendered', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const stratox = new Stratox();
     stratox.view('AsyncFirst#readyPair', { text: '1' });
     stratox.view('AsyncSecond#readyPair', { text: '2' });
     stratox.execute();
 
     await stratox.ready();
-    error.mockRestore();
 
     expect(stratox.getResponse()).toBe('<first>1</first><second>2</second>');
   });
@@ -329,5 +325,14 @@ describe('ready() (V-2)', () => {
     stratox.execute();
 
     await expect(stratox.ready()).rejects.toThrow('ReadyThrows failed');
+  });
+
+  test('the error that rejects ready() is also logged once (audit stratox F3, fixed)', async () => {
+    const stratox = new Stratox();
+    stratox.view('AsyncThrows#readyLogged', {});
+    stratox.execute();
+
+    await expect(stratox.ready()).rejects.toThrow('AsyncThrows failed');
+    expect(consoleError.mock.calls.map((args) => args[0].message)).toEqual(['AsyncThrows failed']);
   });
 });

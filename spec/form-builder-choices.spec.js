@@ -23,13 +23,15 @@ function render(build, values) {
 }
 
 /**
- * Render and collect the errors that escape as unhandled promise rejections (audit stratox F3).
+ * Render and collect render errors: the logged ones (audit stratox F3, fixed) and any that
+ * escape as unhandled promise rejections.
  * @param  {Stratox} stratox
  * @return {Promise<{ output: string, errors: Error[] }>}
  */
 async function executeAndCatch(stratox) {
   const errors = [];
   const record = (error) => errors.push(error);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(record);
   process.on('unhandledRejection', record);
   try {
     const output = stratox.execute();
@@ -37,6 +39,7 @@ async function executeAndCatch(stratox) {
     return { output, errors };
   } finally {
     process.off('unhandledRejection', record);
+    consoleError.mockRestore();
   }
 }
 

@@ -209,11 +209,20 @@ describe('a form from a JSON definition', () => {
     expect(buildFields(new Stratox('#none'), fields).execute()).toBe(first);
   });
 
-  test('rendering writes data-name into the definition\'s own attr object (audit stratox F47)', () => {
+  test('rendering leaves the definition\'s attr object as the backend sent it (audit stratox F47, fixed)', () => {
     const { fields } = nestedForm();
+    const output = buildFields(new Stratox(), fields).execute();
+
+    expect(fields.name.attr).toEqual({ required: true });
+    expect(output).toContain('data-name="name"');
+  });
+
+  test('a group child\'s attr object is not changed either (audit stratox F47, fixed)', () => {
+    const { fields } = nestedForm();
+    const before = JSON.stringify(fields);
     buildFields(new Stratox(), fields).execute();
 
-    expect(fields.name.attr).toEqual({ required: true, 'data-name': 'name' });
+    expect(JSON.stringify(fields)).toBe(before);
   });
 });
 

@@ -384,7 +384,8 @@ export default class StratoxBuilder {
     this.value = this.#textOrEmpty(this.data.value);
     this.label = this.#textOrEmpty(this.data.label);
     this.description = this.#textOrEmpty(this.data.description);
-    this.attr = (typeof this.data.attr === 'object') ? this.data.attr : {};
+    // A copy, so data-name below does not end up in the caller's definition (audit F47)
+    this.attr = (typeof this.data.attr === 'object') ? { ...this.data.attr } : {};
     this.conAttr = (typeof this.data.conAttr === 'object') ? this.data.conAttr : {};
     this.fields = (typeof this.data.fields === 'object') ? this.data.fields : {};
     this.config = (typeof this.data.config === 'object') ? this.data.config : {};

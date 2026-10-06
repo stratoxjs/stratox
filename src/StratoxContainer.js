@@ -9,7 +9,7 @@
 export default class StratoxContainer {
   #service = {};
 
-  static #im;
+  static #shared;
 
   /**
    * Immutable container
@@ -18,9 +18,9 @@ export default class StratoxContainer {
    * @return {mixed}
    */
   static open(method, ...args) {
-    if (!this.#im) this.#im = new StratoxContainer();
-    if (typeof method === 'string') return this.#im[method](...args);
-    return this.#im;
+    if (!this.#shared) this.#shared = new StratoxContainer();
+    if (typeof method === 'string') return this.#shared[method](...args);
+    return this.#shared;
   }
 
   /**
@@ -94,11 +94,11 @@ export default class StratoxContainer {
   /**
    * Set a factory ONLY
    * @param {string} key      Uniq identifier
-   * @param {mixed} value     Whatever you want to share
+   * @param {mixed} factory   Whatever you want to share
    * @param {bool} overwrite  Will throw exception if already been defined if args overwrite false.
    * @return {self}
    */
-  setFactory(key, call, overwrite) {
+  setFactory(key, factory, overwrite) {
     let hasOverwrite = overwrite;
     if (typeof overwrite !== 'boolean') hasOverwrite = false;
     if (!hasOverwrite && this.has(key)) {
@@ -109,7 +109,7 @@ export default class StratoxContainer {
       }
     }
 
-    this.#service[key] = call;
+    this.#service[key] = factory;
     return this;
   }
 
@@ -119,15 +119,14 @@ export default class StratoxContainer {
    * @return {void}
    */
   resetAll(exclude = []) {
-    const inst = this;
-    const newService = {};
-    exclude.forEach((keyValue) => {
-      if (inst.has(keyValue)) {
+    const keptServices = {};
+    exclude.forEach((key) => {
+      if (this.has(key)) {
         // Copy what is stored, so a kept factory stays a factory (audit F15)
-        newService[keyValue] = inst.#service[keyValue];
+        keptServices[key] = this.#service[key];
       }
     });
-    this.#service = newService;
+    this.#service = keptServices;
   }
 
   /**

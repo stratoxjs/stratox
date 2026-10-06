@@ -353,6 +353,17 @@ describe('gaps found while testing JSON definitions, and their fixes', () => {
     expect(errors).toEqual([]);
   });
 
+  test('two fields of the same type from the directory both render; the type is looked up once (audit stratox F45, fixed)', async () => {
+    const stratox = new Stratox();
+    stratox.form('one', { type: 'AsyncTwoExports' });
+    stratox.form('two', { type: 'AsyncTwoExports' });
+
+    stratox.execute();
+    await stratox.ready();
+
+    expect(stratox.getResponse()).toBe('second exportsecond export');
+  });
+
   test('a definition from JSON with a type from the directory renders like a registered one (audit stratox F45, fixed)', async () => {
     const definition = JSON.parse('{ "speaker": { "type": "AsyncSecond", "data": { "text": "from JSON" } }, "email": { "type": "text" } }');
     const stratox = new Stratox();

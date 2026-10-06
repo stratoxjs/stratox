@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stratox example: a form from JSON</title>
+  <link rel="stylesheet" href="../assets/examples.css">
+</head>
+<body>
+  <header class="page">
+    <a href="../">All examples</a>
+    <h1>A form built from JSON</h1>
+    <p>
+      A backend saves a form definition and the answers as JSON and sends both to a plain HTML page.
+      Stratox builds the whole form from them: fields, components and repeaters nested three levels
+      (days, sessions, speakers). Add or remove rows with the round buttons, type, and watch the
+      values change. Submit to see what a backend would receive.
+    </p>
+  </header>
+
+  <main class="layout">
+    <form id="event-form" action="#" method="post">
+      <div id="form-fields">Loading the form...</div>
+    </form>
+
+    <aside class="panel">
+      <section>
+        <h2>getValues(): the values as JSON</h2>
+        <pre id="values"></pre>
+      </section>
+      <section>
+        <h2>Posted on submit, as PHP reads it into $_POST</h2>
+        <pre id="posted">Press Save.</pre>
+      </section>
+      <details>
+        <summary>form.json (the definition)</summary>
+        <pre id="definition"></pre>
+      </details>
+    </aside>
+  </main>
+
+  <script type="module">
+    // No bundler: the library is loaded as ES modules straight from src/.
+    import { Stratox, StratoxTemplate } from '../../src/index.js';
+
+    /**
+     * Load a JSON file, the way a page gets data from a backend.
+     * @param  {string} url
+     * @return {Promise<object>}
+     */
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Could not load ${url}: ${response.status}`);
+      }
+      return response.json();
+    }
+
+    /**
+     * Parse posted form data the way PHP fills $_POST: "days[0][sessions][1][title]" becomes
+     * { days: [{ sessions: [ , { title }] }] }. Only for showing it here; a real backend does this itself.
+     * @param  {FormData} formData
+     * @return {object}
+     */
+    function parsePosted(formData) {
+      const posted = {};
+      for (const [name, value] of formData.entries()) {
+        const keys = name.replace(/\]/g, '').split('[');
+        let target = posted;
+        keys.forEach((key, index) => {
+          if (index === keys.length - 1) {
+            if (key === '') {
+              target.push(value);
+            } else {
+              target[key] = value;
+            }
+            return;
+          }
+          const next = keys[index + 1];
+          if (target[key] === undefined) {
+            target[key] = (next === '' || /^\d+$/.test(next)) ? [] : {};
+          }
+          target = target[key];
+        });
+      }
+      return posted;
+    }
+
+    const [definition, values] = await Promise.all([
+      fetchJson('./form.json'),
+      fetchJson('./values.json'),
+    ]);
+
+    // Turn the form builder on. setConfigs merges shallowly, so pass the whole handlers object.
+    Stratox.setConfigs({ handlers: { ...Stratox.getConfigs('handlers'), fields: StratoxTemplate } });
+
+    // Functions cannot travel in JSON, so components are registered by name;
+    // the JSON then uses that name as the field type.
+    Stratox.setComponent('FormIntro', ({ props, html }) => html`
+      <div class="mb-20">
+        <h2>${props.title}</h2>
+        <p>${props.text}</p>
+      </div>
+    `);
+
+    // One form() call per field in the definition. Each definition is plain JSON:
+    // type, label, description, attr, items, config, fields (for groups) and data (for components).
+    const form = new Stratox('#form-fields');
+    Object.entries(definition.fields).forEach(([name, field]) => form.form(name, field));
+    form.setValues(values);
+    form.execute();
+
+    const showValues = () => {
+      document.getElementById('values').textContent = JSON.stringify(form.getValues(), null, 2);
+    };
+    showValues();
+    document.getElementById('definition').textContent = JSON.stringify(definition, null, 2);
+
+    // Stratox writes typing and added or removed rows into the values object; show it after each change.
+    const formElement = document.getElementById('event-form');
+    ['input', 'click'].forEach((type) => {
+      formElement.addEventListener(type, () => setTimeout(showValues, 0));
+    });
+
+    formElement.addEventListener('submit', (event) => {
+      event.preventDefault();
+      // A classic post sends these bracket names; a fetch() could send JSON.stringify(form.getValues()) instead.
+      const posted = parsePosted(new FormData(formElement));
+      document.getElementById('posted').textContent = JSON.stringify(posted, null, 2);
+    });
+  </script>
+</body>
+</html>

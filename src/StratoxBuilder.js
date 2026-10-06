@@ -19,9 +19,6 @@ const DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 export default class StratoxBuilder {
   static factory = {};
 
-  // Components already warned about their positional arguments: one warning each (D-040)
-  static #warnedPositional = new WeakSet();
-
   static funcIndex = 0;
 
   json;
@@ -411,7 +408,7 @@ export default class StratoxBuilder {
     if ((typeof this[this.data.type] === 'function') || fn) {
       const helper = this.#getHelper();
       if (typeof fn === 'function') {
-        out = this.#componentMarkup(fn.apply(this.view, this.#componentArgs(fn, helper)));
+        out = this.#componentMarkup(fn.call(this.view, this.#componentArgs(helper)));
       } else {
         out = this.#getField(this.data.type);
       }
@@ -435,28 +432,17 @@ export default class StratoxBuilder {
   }
 
   /**
-   * The arguments for a component: one object (V-3). The source is never read (audit F4).
-   * A component that declares two or more parameters gets the old positional arguments
-   * (props, container, helper, builder) and one deprecation warning (D-040).
-   * @param  {function} fn      The component
-   * @param  {mixed}    helper  The helper handler's result
-   * @return {Array} the arguments for fn.apply
+   * The one argument every component gets (V-3, D-041). The source is never read (audit F4).
+   * @param  {mixed} helper  The helper handler's result
+   * @return {object}
    */
-  #componentArgs(fn, helper) {
-    const props = this.data.data ?? {};
-    if (fn.length > 1) {
-      if (!StratoxBuilder.#warnedPositional.has(fn)) {
-        StratoxBuilder.#warnedPositional.add(fn);
-        console.warn(`Stratox: the component "${fn.name}" takes positional arguments (props, container, helper, builder). They are deprecated and will be removed; take one object instead: ({ props, services, helper, context }).`);
-      }
-      return [props, this.containerInst, helper, this];
-    }
+  #componentArgs(helper) {
     // Read now: when update() is called later, the builder holds another field (audit F44)
     const ownName = this.name;
-    return [{
+    return {
       // Services first, so a service cannot replace a built-in argument (audit F19)
       ...this.containerInst.list(),
-      props,
+      props: this.data.data ?? {},
       services: this.containerInst,
       helper,
       context: this,
@@ -471,7 +457,7 @@ export default class StratoxBuilder {
       html,
       raw,
       escape,
-    }];
+    };
   }
 
   /**

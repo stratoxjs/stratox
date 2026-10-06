@@ -205,7 +205,8 @@ describe('component arguments', () => {
     expect(received).toBe(stratox);
   });
 
-  test('any other component gets positional arguments (props, container, helper, builder)', () => {
+  test('a component with two or more parameters still gets positional arguments, deprecated (D-040)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let received;
     function OldStyle(props, container, helper, builder) {
       received = { props, container, helper, builder };
@@ -213,34 +214,70 @@ describe('component arguments', () => {
     }
     const stratox = new Stratox();
     stratox.view(OldStyle, { a: 1 });
+    const output = stratox.execute();
+    const warnings = warn.mock.calls.map((args) => args[0]);
+    warn.mockRestore();
 
-    expect(stratox.execute()).toBe('old');
+    expect(output).toBe('old');
     expect(received.props).toEqual({ a: 1 });
     expect(received.container).toBe(Stratox.container);
     expect(received.helper).toBeUndefined();
     expect(received.builder.constructor.name).toBe('StratoxBuilder');
+    expect(warnings).toEqual([
+      'Stratox: the component "OldStyle" takes positional arguments (props, container, helper, builder). '
+      + 'They are deprecated and will be removed; take one object instead: ({ props, services, helper, context }).',
+    ]);
   });
 
-  test('a default value on the parameter makes it old style, so props is undefined (audit stratox F4)', () => {
-    function DefaultParameter({ props } = {}) { return `props: ${props}`; }
+  test('the deprecation warning comes once per component, not on every render (D-040)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    function OldStyleTwice(props, container) { return `n=${props.n}`; }
+    const stratox = new Stratox();
+    const item = stratox.view(OldStyleTwice, { n: 1 });
+    stratox.execute();
+    item.set({ n: 2 }).update();
+    const second = new Stratox();
+    second.view(OldStyleTwice, { n: 3 });
+    second.execute();
+    const count = warn.mock.calls.length;
+    warn.mockRestore();
+
+    expect(stratox.getResponse()).toBe('n=2');
+    expect(count).toBe(1);
+  });
+
+  test('a component with one parameter gets the object, whatever its name (V-3, D-040)', () => {
+    function OneParameter(args) { return `${args.props.a} ${typeof args.services.get}`; }
+    const stratox = new Stratox();
+    stratox.view(OneParameter, { a: 1 });
+
+    expect(stratox.execute()).toBe('1 function');
+  });
+
+  test('a default value on the parameter still gets the object (audit stratox F4, fixed)', () => {
+    function DefaultParameter({ props } = {}) { return `props: ${props.a}`; }
     const stratox = new Stratox();
     stratox.view(DefaultParameter, { a: 1 });
 
-    expect(stratox.execute()).toBe('props: undefined');
+    expect(stratox.execute()).toBe('props: 1');
   });
 
-  test('a parameter without parentheses renders nothing; its TypeError is logged (audit stratox F4; F3 fixed)', async () => {
+  test('a parameter without parentheses gets the object (audit stratox F4, fixed)', () => {
     // Written as a string so no formatter adds the parentheses back.
-    const withoutParentheses = new Function('return props => `x${props}`')();
+    const withoutParentheses = new Function('return args => `x${args.props.a}`')();
     const stratox = new Stratox();
-    stratox.view({ noParentheses: withoutParentheses }, {});
+    stratox.view({ noParentheses: withoutParentheses }, { a: 1 });
 
-    const { output, errors, unhandled } = await executeAndCatch(stratox);
+    expect(stratox.execute()).toBe('x1');
+  });
 
-    expect(output).toBe('');
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toBeInstanceOf(TypeError);
-    expect(unhandled).toEqual([]);
+  test('the component source is never read: a function whose toString throws still renders (audit stratox F4, fixed)', () => {
+    function NoSource({ props }) { return `y${props.a}`; }
+    NoSource.toString = () => { throw new Error('source read'); };
+    const stratox = new Stratox();
+    stratox.view(NoSource, { a: 2 });
+
+    expect(stratox.execute()).toBe('y2');
   });
 
   test('a component that throws renders nothing; its error is logged, not left unhandled (audit stratox F3, fixed)', async () => {
@@ -686,7 +723,8 @@ describe('escaping by default (D-030; audit stratox F11, fixed)', () => {
   });
 
   test('an old-style positional component is escaped the same way (D-030)', () => {
-    function PositionalMarkup(props) { return `<b>${props.text}</b>`; }
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    function PositionalMarkup(props, container) { return `<b>${props.text}</b>`; }
     const stratox = new Stratox();
     stratox.view(PositionalMarkup, { text: 'x' });
 

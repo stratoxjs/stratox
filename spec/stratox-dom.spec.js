@@ -590,6 +590,33 @@ describe('group fields at runtime', () => {
     expect(values.rows).toEqual([{ title: 'A' }, { title: 'B' }, {}]);
   });
 
+  test('the group buttons work right after execute(), before any timer (audit stratox F49, fixed)', () => {
+    const values = { rows: [{ title: 'A' }] };
+    document.body.innerHTML = '<div id="app"></div>';
+    const stratox = new Stratox('#app');
+    stratox.form('rows', { type: 'group' })
+      .setFields({ title: { type: 'text' } })
+      .setConfig({ nestedNames: true, controls: true });
+    stratox.setValues(values);
+    stratox.execute();
+
+    click(app().querySelector('.wa-field-group-btn.after'));
+
+    expect(values.rows).toEqual([{ title: 'A' }, {}]);
+  });
+
+  test('a form with a group still calls the onload callback set before execute() (audit stratox F49, fixed)', async () => {
+    const calls = [];
+    document.body.innerHTML = '<div id="app"></div>';
+    const stratox = new Stratox('#app');
+    stratox.form('rows', { type: 'group' }).setFields({ title: { type: 'text' } });
+    stratox.onload(() => calls.push('onload'));
+    stratox.execute();
+    await nextTick();
+
+    expect(calls).toEqual(['onload']);
+  });
+
   test('add-before inserts an empty row before the row', async () => {
     const values = { rows: [{ title: 'A' }] };
     await mount((form) => form.form('rows', { type: 'group' })

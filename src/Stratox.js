@@ -905,7 +905,7 @@ export default class Stratox {
    */
   bindGroupEvents(elem) {
     const inst = this;
-    this.onload(() => {
+    const bind = () => {
       inst.bindEvent(elem, 'input', (e, target) => {
         if (!inst.#ownsElement(target)) return;
         const key = target.dataset.name;
@@ -936,7 +936,16 @@ export default class Stratox {
           inst.addGroupField(key, pos, target.classList.contains('after'));
         }
       });
-    });
+    };
+    // Bind now when the element is in the page, so the buttons work from the first render; else
+    // after a tick, for code that inserts the output itself. Not through onload(), which is the
+    // user's callback (audit F49).
+    const elements = typeof elem === 'string' ? this.setSelector(elem) : elem;
+    if ([...(elements ?? [])].some(Boolean)) {
+      bind();
+    } else {
+      this.eventOnload(bind);
+    }
   }
 
   /**

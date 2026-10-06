@@ -28,10 +28,11 @@ function useFields(fields, extra = {}) {
  * an unknown type is first looked for in the "directory" config (audit stratox F45).
  * @param  {function} build  gets the Stratox instance
  * @param  {object}   values optional values for setValues
+ * @param  {StratoxApp} app   optional app; the default app when left out (D-042)
  * @return {string}
  */
-function render(build, values) {
-  const stratox = new Stratox();
+function render(build, values, app) {
+  const stratox = new Stratox(undefined, app);
   build(stratox);
   if (values) stratox.setValues(values);
   return stratox.execute();
@@ -380,13 +381,11 @@ describe('field type lookup', () => {
 
   test('a registered component with the name of a field type replaces that field and gets data.data as props', () => {
     function textarea({ props }) { return html`<custom-textarea>${props.rows}</custom-textarea>`; }
-    Stratox.setComponent('textarea', textarea);
-    try {
-      expect(render((form) => form.form('note', { data: { rows: 4 } }).setType('textarea')))
-        .toBe('<custom-textarea>4</custom-textarea>');
-    } finally {
-      delete StratoxBuilder.factory.textarea;
-    }
+    const app = Stratox.createApp({ handlers: Stratox.getConfigs('handlers') });
+    app.setComponent('textarea', textarea);
+
+    expect(render((form) => form.form('note', { data: { rows: 4 } }).setType('textarea'), undefined, app))
+      .toBe('<custom-textarea>4</custom-textarea>');
   });
 
   test('without a fields handler a form item renders nothing and logs why', async () => {

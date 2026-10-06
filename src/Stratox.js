@@ -6,6 +6,7 @@
  * Copyright: Apache License 2.0
  */
 
+import StratoxApp from './StratoxApp.js';
 import StratoxContainer from './StratoxContainer.js';
 import StratoxBuilder from './StratoxBuilder.js';
 import StratoxObserver from './StratoxObserver.js';
@@ -13,17 +14,33 @@ import StratoxItem from './StratoxItem.js';
 import { addHandler, clearHandlers } from './StratoxHandlers.js';
 import { SafeHtml } from './StratoxHtml.js';
 
+// What each app counts, kept out of StratoxApp's public API (D-042)
+const appCounters = new WeakMap();
+
+/**
+ * The counters of an app: renders (for getID()), form markers, the key each component function
+ * renders from (audit F1), and the timestamp that busts the module cache once per app (audit F17)
+ * @param  {StratoxApp} app
+ * @return {object}
+ */
+function countersOf(app) {
+  if (!appCounters.has(app)) {
+    appCounters.set(app, {
+      renders: 0,
+      forms: 0,
+      componentKeys: new WeakMap(),
+      componentKeyCount: 0,
+      timestamp: Date.now(),
+    });
+  }
+  return appCounters.get(app);
+}
+
 export default class Stratox {
-  static viewCount = 0;
+  // The app of views made without one; the static API works on it (V-7, D-042)
+  static #defaultApp = new StratoxApp();
 
-  static funcIndex = 0;
-
-  static container;
-
-  // The registry key each component function renders from (audit F1)
-  static #componentKeys = new WeakMap();
-
-  static #componentKeyCount = 0;
+  #app;
 
   #field;
 
@@ -46,8 +63,6 @@ export default class Stratox {
 
   #insertTimer;
 
-  #timestamp;
-
   #recentlyInserted = false;
 
   #done;
@@ -58,8 +73,6 @@ export default class Stratox {
 
   #formMarker;
 
-  static #formCount = 0;
-
   #blockStates = [];
 
   #item = {};
@@ -67,98 +80,111 @@ export default class Stratox {
   #clones = [];
 
   /**
-   * Default Configs
-   * @type {object}
-   */
-  static #configs = {
-    directory: '',
-    handlers: {
-      fields: null,
-      helper: (builder) => {
-        // builder
-        // GLOBAL container / helper / factory that will be passed on to all views
-      },
-    },
-    cache: false, // Automatically clear cache if is false on dynamic import
-    popegation: true, // Automatic DOM popegation protection
-  };
-
-  /**
    * Start the Stratox JS instance
    * @param {string|object} elem (#elem, .elem, .elem[data-id="test"], $("#elem"))
+   * @param {StratoxApp} app  From Stratox.createApp(); leave out for the default app (D-042)
    * @return {self}
    */
-  constructor(elem) {
+  constructor(elem, app) {
+    if (app !== undefined && !(app instanceof StratoxApp)) {
+      throw new Error('Argument 2 (app) has to be a StratoxApp from Stratox.createApp(), or left out for the default app.');
+    }
+    this.#app = app ?? Stratox.#defaultApp;
     // A selector string, one DOM element or a list of elements (audit F9)
     if (typeof elem === 'string' || (typeof elem === 'object' && elem !== null)) {
       this.#elem = elem;
     }
     this.#values = {};
-    // This is the main container that is a singleton
-    if (!(Stratox.container instanceof StratoxContainer)) {
-      Stratox.container = new StratoxContainer();
-    }
     // This is a container instance of Stratox passed to StratoxItem
     this.#container = new StratoxContainer();
     this.#container.set('view', this);
   }
 
   /**
-   * Configurations
-   * @param {object} configs
+   * The default app: views made without an app use it, and the static API works on it (D-042)
+   * @return {StratoxApp}
    */
-  static setConfigs(configs) {
-    // "handlers" is merged one level deep, so { handlers: { fields } } keeps the default helper (audit F12)
-    const { handlers, ...rest } = configs;
-    Object.assign(this.#configs, rest);
-    if (typeof handlers === 'object' && handlers !== null) {
-      this.#configs.handlers = { ...this.#configs.handlers, ...handlers };
-    }
+  static get app() {
+    return Stratox.#defaultApp;
   }
 
   /**
-   * Get config from configurations
+   * Make an app with its own configs, components and services, for example one per island
+   * on a page: new Stratox('#island', app) (V-7, D-042)
+   * @param  {object} configs  See StratoxApp.setConfigs()
+   * @return {StratoxApp}
+   */
+  static createApp(configs) {
+    return new StratoxApp(configs);
+  }
+
+  /**
+   * Configurations of the default app
+   * @param {object} configs
+   */
+  static setConfigs(configs) {
+    Stratox.#defaultApp.setConfigs(configs);
+  }
+
+  /**
+   * Get config from the default app's configurations
    * @param  {string|empty} key
    * @return {mixed}
    */
   static getConfigs(key) {
-    return (typeof key === 'string') ? Stratox.#configs[key] : Stratox.#configs;
+    return Stratox.#defaultApp.getConfigs(key);
   }
 
   /**
-   * Get form handler
-   * @return {StratoxBuilder} instance of StratoxBuilder
+   * Get the default app's form handler
+   * @return {StratoxBuilder} the StratoxBuilder class or a class extending it
    */
   static getFormHandler() {
-    const handler = Stratox.getConfigs('handlers').fields;
+    return Stratox.#formHandlerOf(Stratox.#defaultApp);
+  }
+
+  /**
+   * Get an app's form handler: the "handlers.fields" config, or StratoxBuilder
+   * @param  {StratoxApp} app
+   * @return {StratoxBuilder} the StratoxBuilder class or a class extending it
+   */
+  static #formHandlerOf(app) {
+    const handler = app.getConfigs('handlers').fields;
     if (handler === null || handler === undefined) {
       return StratoxBuilder;
     }
-    if (typeof handler?.setComponent !== 'function') {
+    if (handler !== StratoxBuilder && !(handler?.prototype instanceof StratoxBuilder)) {
       throw new Error('The form handler needs to be extending to the class StratoxBuilder!');
     }
     return handler;
   }
 
   /**
-   * You can pre import or statically prepare view with this method
+   * Register a component in the default app
    * @param  {string}   key View name/key
    * @param  {Function} fn
    * @return {void}
    */
   static setComponent(key, fn) {
-    const handler = Stratox.getFormHandler();
-    handler.setComponent(key, fn, this);
+    Stratox.#defaultApp.setComponent(key, fn);
   }
 
   /**
-   * Set component with instance
+   * Register a component in this view's app
    * @param  {string}   key
    * @param  {Function} fn
    * @return {void}
    */
   withComponent(key, fn) {
-    this.constructor.setComponent(key, fn);
+    this.#app.setComponent(key, fn);
+  }
+
+  /**
+   * The app this view belongs to (D-042)
+   * @return {StratoxApp}
+   */
+  getApp() {
+    return this.#app;
   }
 
   /**
@@ -187,7 +213,7 @@ export default class Stratox {
    * @return {mixed}
    */
   getConfig(key) {
-    return this.constructor.getConfigs(key);
+    return this.#app.getConfigs(key);
   }
 
   /**
@@ -205,7 +231,7 @@ export default class Stratox {
    * @return {StratoxContainer}
    */
   container() {
-    return Stratox.container;
+    return this.#app.container();
   }
 
   /**
@@ -214,7 +240,7 @@ export default class Stratox {
    * @return {Stratox}
    */
   clone(elem) {
-    const view = new Stratox(elem);
+    const view = new Stratox(elem, this.#app);
     // Partials and blocks are clones made during a render; their handlers go with this view's (audit F10)
     this.#clones.push(view);
     return view;
@@ -280,9 +306,9 @@ export default class Stratox {
 
     if (typeof key === 'function' || typeof key === 'object') {
       const comp = this.#getSetCompFromKey(key);
-      Stratox.setComponent(comp.name, comp.func);
+      this.#app.setComponent(comp.name, comp.func);
       viewKey = comp.name;
-      componentKey = Stratox.#componentKey(StratoxItem.getViewName(comp.name), comp.func);
+      componentKey = this.#componentKey(StratoxItem.getViewName(comp.name), comp.func);
     }
     // A view shown again merges into the rendered view's data; update() then renders it (audit F7)
     const newObj = this.#components[StratoxItem.getViewName(viewKey)]?.data || {};
@@ -304,17 +330,18 @@ export default class Stratox {
    * @param  {function} func
    * @return {string}
    */
-  static #componentKey(viewName, func) {
-    let key = Stratox.#componentKeys.get(func);
+  #componentKey(viewName, func) {
+    const counters = countersOf(this.#app);
+    let key = counters.componentKeys.get(func);
     if (!key) {
-      const { factory } = Stratox.getFormHandler();
+      const registered = this.#app.getComponent(viewName);
       key = viewName;
-      if (factory[key] && factory[key] !== func) {
-        Stratox.#componentKeyCount += 1;
-        key = `${viewName}~${Stratox.#componentKeyCount}`;
+      if (registered && registered !== func) {
+        counters.componentKeyCount += 1;
+        key = `${viewName}~${counters.componentKeyCount}`;
       }
-      Stratox.#componentKeys.set(func, key);
-      Stratox.setComponent(key, func);
+      counters.componentKeys.set(func, key);
+      this.#app.setComponent(key, func);
     }
     return key;
   }
@@ -409,7 +436,7 @@ export default class Stratox {
    * @return {function|null} Null when nothing is registered under the name
    */
   getComponent(name) {
-    return Stratox.getFormHandler().factory[name] ?? null;
+    return this.#app.getComponent(name);
   }
 
   /**
@@ -491,7 +518,6 @@ export default class Stratox {
    */
   bind(fn, update) {
     const inst = this;
-    Stratox.funcIndex++;
     // One window function for all handlers; this view's handlers are replaced on each render (audit F10)
     return addHandler(this, (event) => {
       event.preventDefault();
@@ -622,7 +648,7 @@ export default class Stratox {
    * @return {number}
    */
   getViewCount() {
-    return Stratox.viewCount;
+    return countersOf(this.#app).renders;
   }
 
   /**
@@ -632,15 +658,15 @@ export default class Stratox {
    * @return {Promise<void>} settles once every component has rendered (V-2)
    */
   async build(call) {
-    const Handler = Stratox.getFormHandler();
+    const Handler = Stratox.#formHandlerOf(this.#app);
 
-    this.#field = new Handler(this.#components, 'view', Stratox.getConfigs(), this, Stratox.container);
+    this.#field = new Handler(this.#components, 'view', this.#app.getConfigs(), this, this.#app.container());
     const hasGroup = Object.values(this.#components).some((item) => item?.type === 'group');
     if (!this.#elem && hasGroup) {
       // Without a root element the group events go to body; the marker tells this form's fields apart (audit F42)
       if (!this.#formMarker) {
-        Stratox.#formCount += 1;
-        this.#formMarker = String(Stratox.#formCount);
+        countersOf(this.#app).forms += 1;
+        this.#formMarker = String(countersOf(this.#app).forms);
       }
       this.#field.formMarker = this.#formMarker;
     }
@@ -649,10 +675,10 @@ export default class Stratox {
     this.#field.setValues(this.#values);
 
     // Without imports this renders at once, so execute() can return the output (V-2)
-    const imports = this.#findImports(Handler);
+    const imports = this.#findImports();
     if (imports.length > 0) {
       await Promise.all(imports.map(({ key, file, isFieldType }) => (
-        isFieldType ? this.#importFieldType(Handler, key) : this.#importComponent(Handler, key, file)
+        isFieldType ? this.#importFieldType(key) : this.#importComponent(key, file)
       )));
     }
     if (typeof call === 'function') {
@@ -666,10 +692,9 @@ export default class Stratox {
    * under its key here. Otherwise it renders the module Card.js.
    * A form field, or a group child at any depth, whose type is neither a field method nor a
    * registered component renders the module named by its type: "Card" loads Card.js (audit F45).
-   * @param  {StratoxBuilder} Handler  The form handler class
    * @return {Array<{ key: string, file: string, isFieldType?: boolean }>}
    */
-  #findImports(Handler) {
+  #findImports() {
     const imports = [];
     Object.entries(this.#components).forEach(([key, data]) => {
       if (data.compType === 'form') {
@@ -682,7 +707,7 @@ export default class Stratox {
       const file = key.split('#')[0];
       const component = this.#field.hasComponent(file);
       if (typeof component === 'function') {
-        Handler.setComponent(key, component);
+        this.#app.setComponent(key, component);
         return;
       }
       imports.push({ key, file });
@@ -710,13 +735,12 @@ export default class Stratox {
   /**
    * Import the module for a field type from the "directory" config. If it cannot be loaded,
    * only that field is left out: the error is logged and the rest of the form renders (audit F16).
-   * @param  {StratoxBuilder} Handler  The form handler class
    * @param  {string} type  The field type, e.g. "Card" for Card.js
    * @return {Promise<void>}
    */
-  async #importFieldType(Handler, type) {
+  async #importFieldType(type) {
     try {
-      await this.#importComponent(Handler, type, type);
+      await this.#importComponent(type, type);
     } catch (error) {
       console.error(`The field type "${type}" is not a field of the form handler, a registered component or a module in the "directory" config.`, error);
     }
@@ -724,17 +748,16 @@ export default class Stratox {
 
   /**
    * Import a component module from the "directory" config and register it under `key`
-   * @param  {StratoxBuilder} Handler  The form handler class
    * @param  {string} key   The view key, e.g. "Card#key"
    * @param  {string} file  The file name without ".js", e.g. "Card"
    * @return {Promise<void>}
    */
-  async #importComponent(Handler, key, file) {
-    let dir = Stratox.getConfigs('directory');
+  async #importComponent(key, file) {
+    let dir = this.#app.getConfigs('directory');
     if (!dir.endsWith('/')) dir += '/';
     const module = await import(/* @vite-ignore */ `${dir}${file}.js${this.#cacheParam()}`);
     Object.entries(module).forEach((entry) => {
-      Handler.setComponent(key, entry);
+      this.#app.setComponent(key, entry);
     });
   }
 
@@ -779,7 +802,7 @@ export default class Stratox {
       if (isRendering) {
         return;
       }
-      Stratox.viewCount += 1;
+      countersOf(this.#app).renders += 1;
       this.#clearHandlers();
       this.#response = field.get();
       isRendering = true;
@@ -1027,7 +1050,7 @@ export default class Stratox {
    */
   insertHtml() {
     const inst = this;
-    if (Stratox.#isPropagationProtected() === false || !inst.#recentlyInserted) {
+    if (this.#isPropagationProtected() === false || !inst.#recentlyInserted) {
       inst.#recentlyInserted = true;
       inst.html(inst.#response);
     } else {
@@ -1046,8 +1069,8 @@ export default class Stratox {
    * misspelled "popegation" that older code uses. When both are set, "propagation" wins.
    * @return {boolean}
    */
-  static #isPropagationProtected() {
-    return Stratox.getConfigs('propagation') ?? Stratox.getConfigs('popegation');
+  #isPropagationProtected() {
+    return this.#app.getConfigs('propagation') ?? this.#app.getConfigs('popegation');
   }
 
   /**
@@ -1134,22 +1157,12 @@ export default class Stratox {
   }
 
   /**
-   * Get timestamp (Can be used to auto clear cache)
-   * @return {int}
-   */
-  #getTime() {
-    if (!this.#timestamp) {
-      this.#timestamp = new Date().getTime();
-    }
-    return this.#timestamp;
-  }
-
-  /**
    * Get cache parameter
    * @return {string}
    */
   #cacheParam() {
-    return Stratox.getConfigs('cache') === false ? `?v=${this.#getTime()}` : '';
+    // One timestamp per app, so a page load imports a module once per app (audit F17)
+    return this.#app.getConfigs('cache') === false ? `?v=${countersOf(this.#app).timestamp}` : '';
   }
 
   /**

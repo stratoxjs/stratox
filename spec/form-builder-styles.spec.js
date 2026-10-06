@@ -5,7 +5,6 @@ import {
 import {
   Stratox, StratoxTemplate, html,
 } from '../src/index';
-import StratoxBuilder from '../src/StratoxBuilder';
 
 // Roadmap 2.10 (d): the builder's style helpers (addStyles, clearStyles), and the other
 // documented context helpers that had no tests: setDefault, isLoading and setLoading.
@@ -19,11 +18,12 @@ let handlers;
  * Build a view in a fresh #app element and return the rendered HTML.
  * @param  {function} build  gets the Stratox instance
  * @param  {object}   values optional values for setValues
+ * @param  {StratoxApp} app   optional app; the default app when left out (D-042)
  * @return {string}
  */
-function render(build, values) {
+function render(build, values, app) {
   document.body.innerHTML = '<div id="app"></div>';
-  const stratox = new Stratox('#app');
+  const stratox = new Stratox('#app', app);
   build(stratox);
   if (values) stratox.setValues(values);
   return stratox.execute();
@@ -159,21 +159,19 @@ describe('style blocks in groups (audit stratox F18, fixed)', () => {
       context.addStyles({ '.f': { color: 'red' } });
       return html`<i>f</i>`;
     }
-    Stratox.setComponent('styledGroupField', StyledGroupField);
-    try {
-      const output = render(
-        (form) => form.form('rows', { type: 'group' })
-          .setFields({ item: { type: 'styledGroupField' } })
-          .setConfig({ nestedNames: true }),
-        { rows: [{}, {}] },
-      );
+    const app = Stratox.createApp({ handlers: Stratox.getConfigs('handlers') });
+    app.setComponent('styledGroupField', StyledGroupField);
+    const output = render(
+      (form) => form.form('rows', { type: 'group' })
+        .setFields({ item: { type: 'styledGroupField' } })
+        .setConfig({ nestedNames: true }),
+      { rows: [{}, {}] },
+      app,
+    );
 
-      expect(count(output, /<style/g)).toBe(1);
-      expect(count(output, /\.f \{ color: red; \}/g)).toBe(1);
-      expect(output.endsWith('<style type="text/css">.f { color: red; } </style>')).toBe(true);
-    } finally {
-      delete StratoxBuilder.factory.styledGroupField;
-    }
+    expect(count(output, /<style/g)).toBe(1);
+    expect(count(output, /\.f \{ color: red; \}/g)).toBe(1);
+    expect(output.endsWith('<style type="text/css">.f { color: red; } </style>')).toBe(true);
   });
 
   test('the styles of a view before a group are written once, after everything (audit stratox F18, fixed)', () => {

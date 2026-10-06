@@ -7,6 +7,7 @@
  */
 
 import Stratox from './Stratox.js';
+import StratoxApp from './StratoxApp.js';
 import StratoxContainer from './StratoxContainer.js';
 import StratoxObserver from './StratoxObserver.js';
 import StratoxTemplate from './StratoxTemplate.js';
@@ -15,5 +16,5 @@ import {
 } from './StratoxHtml.js';
 
 export {
-  Stratox, StratoxContainer, StratoxObserver, StratoxTemplate, html, raw, escape, SafeHtml,
+  Stratox, StratoxApp, StratoxContainer, StratoxObserver, StratoxTemplate, html, raw, escape, SafeHtml,
 };

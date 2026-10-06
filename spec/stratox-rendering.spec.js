@@ -4,7 +4,6 @@ import {
 import {
   Stratox, StratoxContainer, StratoxTemplate, html, raw, SafeHtml,
 } from '../src/index';
-import StratoxBuilder from '../src/StratoxBuilder';
 
 // Components are registered globally by function name (audit stratox F1), so every
 // component in this file has its own name. Only the F1 tests use anonymous functions.
@@ -40,11 +39,11 @@ async function executeAndCatch(stratox) {
  * @return {mixed} what run returns
  */
 function withService(key, value, run) {
-  Stratox.container.set(key, value, true);
+  Stratox.app.container().set(key, value, true);
   try {
     return run();
   } finally {
-    delete Stratox.container.list()[key];
+    delete Stratox.app.container().list()[key];
   }
 }
 
@@ -135,9 +134,9 @@ describe('view and execute', () => {
     expect(stratox.execute()).toBe('twice');
   });
 
-  test('container() returns the global container', () => {
-    expect(new Stratox().container()).toBe(Stratox.container);
-    expect(Stratox.container).toBeInstanceOf(StratoxContainer);
+  test('container() returns the services of the view\'s app, by default the default app\'s (D-042)', () => {
+    expect(new Stratox().container()).toBe(Stratox.app.container());
+    expect(Stratox.app.container()).toBeInstanceOf(StratoxContainer);
   });
 });
 
@@ -159,7 +158,7 @@ describe('component arguments', () => {
     expect(self).toBe(stratox);
     expect(typeof received.update).toBe('function');
     expect(received.context.constructor.name).toBe('StratoxBuilder');
-    expect(received.services).toBe(Stratox.container);
+    expect(received.services).toBe(Stratox.app.container());
     expect(received.helper).toBeUndefined();
   });
 
@@ -220,7 +219,7 @@ describe('component arguments', () => {
 
     expect(output).toBe('object');
     expect(received.props.props).toEqual({ a: 1 });
-    expect(received.props.services).toBe(Stratox.container);
+    expect(received.props.services).toBe(Stratox.app.container());
     expect(received.container).toBeUndefined();
     expect(received.helper).toBeUndefined();
     expect(received.builder).toBeUndefined();
@@ -554,18 +553,18 @@ describe('getComponent', () => {
 });
 
 describe('component registry (audit stratox F1, fixed)', () => {
-  // Anonymous components are registered under '' and cached under '#defualt' in the
-  // static registry, so each test removes those two entries first.
+  // Anonymous components are registered under '' and cached under '#defualt', so each
+  // test renders in its own app and starts with an empty registry (D-042).
+  let app;
   beforeEach(() => {
-    delete StratoxBuilder.factory[''];
-    delete StratoxBuilder.factory['#defualt'];
+    app = Stratox.createApp();
   });
 
   test('an anonymous component added after another one rendered renders itself (audit stratox F1, fixed)', () => {
-    const first = new Stratox();
+    const first = new Stratox(null, app);
     first.view(({ props }) => `A${props.n}`, { n: 1 });
     const firstOutput = first.execute();
-    const second = new Stratox();
+    const second = new Stratox(null, app);
     second.view(({ props }) => `B${props.n}`, { n: 2 });
 
     expect(firstOutput).toBe('A1');
@@ -573,9 +572,9 @@ describe('component registry (audit stratox F1, fixed)', () => {
   });
 
   test('two anonymous components added before rendering each render themselves (audit stratox F1, fixed)', () => {
-    const first = new Stratox();
+    const first = new Stratox(null, app);
     first.view(({ props }) => `C${props.n}`, { n: 1 });
-    const second = new Stratox();
+    const second = new Stratox(null, app);
     second.view(({ props }) => `D${props.n}`, { n: 2 });
 
     expect([first.execute(), second.execute()]).toEqual(['C1', 'D2']);
@@ -586,10 +585,10 @@ describe('component registry (audit stratox F1, fixed)', () => {
       function Card({ props }) { return `${letter}${props.n}`; }
       return Card;
     };
-    const first = new Stratox();
+    const first = new Stratox(null, app);
     first.view(makeCard('A'), { n: 1 });
     const firstOutput = first.execute();
-    const second = new Stratox();
+    const second = new Stratox(null, app);
     second.view(makeCard('B'), { n: 2 });
 
     expect(firstOutput).toBe('A1');
@@ -601,10 +600,10 @@ describe('component registry (audit stratox F1, fixed)', () => {
       function Tile({ props }) { return `${letter}${props.n}`; }
       return Tile;
     };
-    const first = new Stratox();
+    const first = new Stratox(null, app);
     const item = first.view(makeTile('A'), { n: 1 });
     first.execute();
-    const second = new Stratox();
+    const second = new Stratox(null, app);
     second.view(makeTile('B'), { n: 2 });
     second.execute();
 
@@ -618,10 +617,10 @@ describe('component registry (audit stratox F1, fixed)', () => {
       function Badge({ props }) { return `${letter}${props.n}`; }
       return Badge;
     };
-    const first = new Stratox();
+    const first = new Stratox(null, app);
     first.view(makeBadge('A'), { n: 1 });
     first.execute();
-    const second = new Stratox();
+    const second = new Stratox(null, app);
     const item = second.view(makeBadge('B'), { n: 2 });
     second.execute();
 
@@ -633,7 +632,7 @@ describe('component registry (audit stratox F1, fixed)', () => {
 
   test('the same function in two views renders from one registry key (audit stratox F1, fixed)', () => {
     function Shared({ props }) { return `S${props.n}`; }
-    const stratox = new Stratox();
+    const stratox = new Stratox(null, app);
     const first = stratox.view(Shared, { n: 1 });
     const second = stratox.view({ other: Shared }, { n: 2 });
 

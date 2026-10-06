@@ -17,10 +17,6 @@ const ADD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" wi
 const DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M2 30 L30 2 M30 30 L2 2" /></svg>';
 
 export default class StratoxBuilder {
-  static factory = {};
-
-  static funcIndex = 0;
-
   json;
 
   value = '';
@@ -80,25 +76,12 @@ export default class StratoxBuilder {
   }
 
   /**
-   * Create a new component
-   * @param {string}   key component name/key
-   * @param {callable} fn
-   */
-  static setComponent(key, fn) {
-    const callable = (typeof fn === 'function') ? fn : ((fn?.length === 2 && typeof fn[1] === 'function') ? fn[1] : false)
-    if (typeof callable !== 'function') {
-      throw new Error('The argument 2 in @setComponent has to be a callable');
-    }
-    this.factory[key] = callable;
-  }
-
-  /**
-   * Get template
+   * Get a component registered in the view's app (D-042)
    * @param  {string} key
    * @return {callable|false}
    */
   getComponent(key) {
-    return (StratoxBuilder.factory[key]) ? StratoxBuilder.factory[key] : false;
+    return this.view?.getApp().getComponent(key) ?? false;
   }
 
   /**
@@ -158,6 +141,8 @@ export default class StratoxBuilder {
    */
   withField(fieldName, args) {
     const clone = new this.constructor();
+    // The field renders in this view, so it finds the components of the view's app (D-042)
+    clone.view = this.view;
     const item = StratoxItem.form(fieldName, args);
     Object.assign(clone, item.get());
     return clone;
@@ -591,7 +576,6 @@ export default class StratoxBuilder {
     const { view } = this;
     const viewName = (typeof update === 'string') ? StratoxItem.getViewName(update) : this.name;
 
-    StratoxBuilder.funcIndex++;
     // Registered with the view, so it is replaced on the view's next render (audit F10)
     return addHandler(view, (event) => {
       event.preventDefault();

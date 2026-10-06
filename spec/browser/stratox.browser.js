@@ -374,3 +374,26 @@ describe('updates keep focus and typed text (V-10, D-043)', () => {
     expect(values.rows).toEqual([{ title: 'A' }]);
   });
 });
+
+describe('view.on(): events without inline JavaScript (D-044)', () => {
+  test('a click and typing reach their handlers through data attributes, and the view renders again', async () => {
+    let typed = '';
+    const stratox = new Stratox('#app');
+    stratox.view(function OnCounter({ props, view }) {
+      return html`<input ${view.on('input', (data, v, item, event) => { typed = event.target.value; }, false)}>
+        <button ${view.on('click', (data) => { const changed = data; changed.n += 1; })}>${props.n}</button>`;
+    }, { n: 0 });
+    stratox.execute();
+    await nextTick();
+    const input = app().querySelector('input');
+
+    input.value = 'abc';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    app().querySelector('button').click();
+    await nextTick();
+
+    expect(typed).toBe('abc');
+    expect(app().querySelector('button').textContent).toBe('1');
+    expect(app().innerHTML).not.toMatch(/\son[a-z]+=/);
+  });
+});

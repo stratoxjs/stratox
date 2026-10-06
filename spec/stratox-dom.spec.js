@@ -352,12 +352,14 @@ describe('bind', () => {
     expect(countHandlers()).toBe(afterFirst);
   });
 
-  test('context.bind calls fn with (event, data, name) and updates the view it was bound in', async () => {
+  test('context.bind calls fn like view.bind, (props, view, item, event), and updates the view it was bound in (D-044)', async () => {
     let handler;
+    let stratoxView;
     const received = [];
-    function DomContextBind({ props, context }) {
-      handler = context.bind((event, data, name) => {
-        received.push([event.type, data.n, name]);
+    function DomContextBind({ props, context, view }) {
+      stratoxView = view;
+      handler = context.bind(function onBind(data, boundView, item, event) {
+        received.push([data.n, boundView === view, this === view, item.getName(), event.type]);
         const changed = data;
         changed.n += 10;
       });
@@ -367,8 +369,29 @@ describe('bind', () => {
 
     runInline(handler, fakeClick());
 
-    expect(received).toEqual([['click', 1, 'DomContextBind#defualt']]);
+    expect(received).toEqual([[1, true, true, 'DomContextBind#defualt', 'click']]);
+    expect(stratoxView.getResponse()).toBe('<i>11</i>');
     expect(app().innerHTML).toBe('<i>11</i>');
+  });
+
+  test('context.bind with update false gets the data and item too, and does not render again (D-044)', async () => {
+    let handler;
+    const received = [];
+    function DomContextBindNoUpdate({ props, context }) {
+      handler = context.bind((data, boundView, item) => {
+        received.push([data.n, item.getName()]);
+        const changed = data;
+        changed.n += 1;
+      }, false);
+      return html`<i>${props.n}</i>`;
+    }
+    const stratox = await mount((view) => view.view(DomContextBindNoUpdate, { n: 1 }));
+
+    runInline(handler, fakeClick());
+
+    expect(received).toEqual([[1, 'DomContextBindNoUpdate#defualt']]);
+    expect(app().innerHTML).toBe('<i>1</i>');
+    expect(stratox.getItem().data.n).toBe(2);
   });
 });
 

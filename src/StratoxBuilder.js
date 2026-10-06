@@ -567,24 +567,26 @@ export default class StratoxBuilder {
   }
 
   /**
-   * Bind a event to a click function
-   * @param  {Function} fn event callable
-   * @return {string}      string handler
+   * Bind an event to the component or field being rendered, for an inline attribute:
+   * onclick="${context.bind(fn)}". The callback is the same as view.bind()'s (D-044).
+   * @param  {Function} fn      (props, view, item, event), this is the view
+   * @param  {boolean|string} update  false: do not render again; a view name: that view's data
+   * @return {string} the inline call
    */
   bind(fn, update) {
-    const inst = this;
     const { view } = this;
     const viewName = (typeof update === 'string') ? StratoxItem.getViewName(update) : this.name;
 
     // Registered with the view, so it is replaced on the view's next render (audit F10)
     return addHandler(view, (event) => {
       event.preventDefault();
-      if (update === undefined || update) {
-        view.update(viewName, (data, component) => {
-          fn.apply(inst, [event, data, viewName]);
-        });
+      const call = (data, item) => fn.apply(view, [data, view, item, event]);
+      if (update === false) {
+        view.updateAll((data, item) => {
+          if (item?.getName?.() === viewName) call(data, item);
+        }, false);
       } else {
-        fn.apply(inst, [event, {}, viewName]);
+        view.update(viewName, call);
       }
     });
   }

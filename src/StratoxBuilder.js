@@ -19,6 +19,9 @@ const DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 export default class StratoxBuilder {
   static factory = {};
 
+  // Components already warned about their positional arguments: one warning each (D-040)
+  static #warnedPositional = new WeakSet();
+
   static funcIndex = 0;
 
   json;
@@ -408,36 +411,7 @@ export default class StratoxBuilder {
     if ((typeof this[this.data.type] === 'function') || fn) {
       const helper = this.#getHelper();
       if (typeof fn === 'function') {
-        const dataArg = this.data.data ?? {};
-        // The destructured validation check will be removed in version 4?
-        const fnParams = fn.toString().match(/\(([^)]*)\)/)[1];
-        const isNewStyle = typeof fn === 'function' && fn.length === 1 && /\{.*\}/.test(fnParams);
-        // Read now: when update() is called later, the builder holds another field (audit F44)
-        const ownName = this.name;
-        const args = isNewStyle
-          ? [
-            {
-              // Services first, so a service cannot replace a built-in argument (audit F19)
-              ...this.containerInst.list(),
-              props: dataArg,
-              services: this.containerInst,
-              helper,
-              context: this,
-              update: (...updArgs) => {
-                if (typeof updArgs[0] === 'object') {
-                  this.view.update(ownName, ...updArgs);
-                } else {
-                  this.view.update(...updArgs);
-                }
-              },
-              view: this.view,
-              html,
-              raw,
-              escape,
-            },
-          ]
-          : [dataArg, this.containerInst, helper, this];
-        out = this.#componentMarkup(fn.apply(this.view, args));
+        out = this.#componentMarkup(fn.apply(this.view, this.#componentArgs(fn, helper)));
       } else {
         out = this.#getField(this.data.type);
       }
@@ -458,6 +432,46 @@ export default class StratoxBuilder {
     if (typeof value === 'string') return value;
     if (typeof value === 'number') return String(value);
     return '';
+  }
+
+  /**
+   * The arguments for a component: one object (V-3). The source is never read (audit F4).
+   * A component that declares two or more parameters gets the old positional arguments
+   * (props, container, helper, builder) and one deprecation warning (D-040).
+   * @param  {function} fn      The component
+   * @param  {mixed}    helper  The helper handler's result
+   * @return {Array} the arguments for fn.apply
+   */
+  #componentArgs(fn, helper) {
+    const props = this.data.data ?? {};
+    if (fn.length > 1) {
+      if (!StratoxBuilder.#warnedPositional.has(fn)) {
+        StratoxBuilder.#warnedPositional.add(fn);
+        console.warn(`Stratox: the component "${fn.name}" takes positional arguments (props, container, helper, builder). They are deprecated and will be removed; take one object instead: ({ props, services, helper, context }).`);
+      }
+      return [props, this.containerInst, helper, this];
+    }
+    // Read now: when update() is called later, the builder holds another field (audit F44)
+    const ownName = this.name;
+    return [{
+      // Services first, so a service cannot replace a built-in argument (audit F19)
+      ...this.containerInst.list(),
+      props,
+      services: this.containerInst,
+      helper,
+      context: this,
+      update: (...updArgs) => {
+        if (typeof updArgs[0] === 'object') {
+          this.view.update(ownName, ...updArgs);
+        } else {
+          this.view.update(...updArgs);
+        }
+      },
+      view: this.view,
+      html,
+      raw,
+      escape,
+    }];
   }
 
   /**

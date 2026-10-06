@@ -1,0 +1,63 @@
+{
+  "fields": {
+    "intro": {
+      "type": "FormIntro",
+      "data": {
+        "title": "Conference program",
+        "text": "Every field on this form comes from form.json. The saved answers come from values.json."
+      }
+    },
+    "name": {
+      "type": "text",
+      "label": "Event name",
+      "attr": { "required": true, "placeholder": "Name of the event" }
+    },
+    "category": {
+      "type": "select",
+      "label": "Category",
+      "items": { "tech": "Technology", "design": "Design", "business": "Business" }
+    },
+    "public": {
+      "type": "checkbox",
+      "label": "Visibility",
+      "items": { "yes": "Show on the public calendar" }
+    },
+    "days": {
+      "type": "group",
+      "label": "Days",
+      "description": "Each day has sessions, and each session has speakers: three levels of rows.",
+      "config": { "nestedNames": true, "controls": true },
+      "fields": {
+        "date": { "type": "date", "label": "Date" },
+        "theme": { "type": "text", "label": "Theme of the day" },
+        "sessions": {
+          "type": "group",
+          "label": "Sessions",
+          "config": { "nestedNames": true, "controls": true },
+          "fields": {
+            "time": { "type": "text", "label": "Time", "attr": { "placeholder": "09:00" } },
+            "title": { "type": "text", "label": "Session title" },
+            "level": { "type": "radio", "label": "Level", "items": { "intro": "Intro", "advanced": "Advanced" } },
+            "topics": {
+              "type": "checkbox",
+              "label": "Topics",
+              "items": { "js": "JavaScript", "css": "CSS", "ux": "UX" }
+            },
+            "speakers": {
+              "type": "group",
+              "label": "Speakers",
+              "config": { "nestedNames": true, "controls": true },
+              "fields": {
+                "name": { "type": "text", "label": "Speaker" },
+                "email": { "type": "text", "label": "Email", "attr": { "type": "email" } },
+                "bio": { "type": "textarea", "label": "Short bio" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "notes": { "type": "textarea", "label": "Notes" },
+    "save": { "type": "submit", "value": "Save" }
+  }
+}

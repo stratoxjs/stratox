@@ -350,7 +350,9 @@ describe('updates keep focus and typed text (V-10, D-043)', () => {
     first.dispatchEvent(new Event('input', { bubbles: true }));
     first.setSelectionRange(1, 1);
 
-    stratox.addGroupField('rows', 2, false);
+    // A row added by code while the user types, through the public API
+    stratox.getValues().rows.push({});
+    stratox.update();
     await nextTick();
 
     expect(app().querySelectorAll('[name$="[title]"]')).toHaveLength(3);

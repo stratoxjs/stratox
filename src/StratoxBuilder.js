@@ -175,7 +175,7 @@ export default class StratoxBuilder {
    */
   isChecked(value) {
     // Item keys are always strings, so values are compared as text: 1 checks the item "1" (audit F33)
-    if (this.view.isArray(this.value)) {
+    if (Array.isArray(this.value)) {
       return this.value.map(String).includes(String(value));
     }
     return (String(this.value) === String(value));
@@ -220,7 +220,7 @@ export default class StratoxBuilder {
     const rowCount = this.getValueLength(1);
     const { config } = this;
 
-    if (!this.view.isArray(this.value)) {
+    if (!Array.isArray(this.value)) {
       this.value = Array('');
     }
 
@@ -321,7 +321,7 @@ export default class StratoxBuilder {
    */
   getValueLength(minVal) {
     let length = 0;
-    if (this.value && this.view.isArray(this.value)) length = this.value.length;
+    if (this.value && Array.isArray(this.value)) length = this.value.length;
     if (typeof minVal === 'number' && length <= minVal) length = minVal;
     return length;
   }

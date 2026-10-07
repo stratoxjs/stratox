@@ -223,25 +223,8 @@ describe('resetAll and list', () => {
   });
 });
 
-// open() uses one static container for the whole page; it cannot be reset,
-// so these tests use keys that no other test uses.
-describe('open', () => {
-  test('returns the same shared container every time', () => {
-    const container = StratoxContainer.open();
-
-    expect(container).toBeInstanceOf(StratoxContainer);
-    expect(StratoxContainer.open()).toBe(container);
-    expect(StratoxContainer.open(5)).toBe(container);
-  });
-
-  test('calls a method on the shared container', () => {
-    StratoxContainer.open('set', 'open-spec-key', 9);
-
-    expect(StratoxContainer.open('get', 'open-spec-key')).toBe(9);
-    expect(StratoxContainer.open().has('open-spec-key')).toBe(true);
-  });
-
-  test('throws a TypeError for a method that does not exist', () => {
-    expect(() => StratoxContainer.open('nope')).toThrow(TypeError);
+describe('open (removed, D-045)', () => {
+  test('there is no page-global container any more: each app has its own (D-042)', () => {
+    expect(StratoxContainer.open).toBeUndefined();
   });
 });

@@ -642,13 +642,16 @@ describe('group fields at runtime', () => {
     expect(app().querySelector('.wa-field-group-delete-btn')).toBeNull();
   });
 
-  test('deleteGroupField keeps the last row', async () => {
+  test('a delete click on the last row keeps it', async () => {
     const values = { rows: [{ title: 'A' }] };
-    const stratox = await mount((form) => form.form('rows', { type: 'group' })
+    await mount((form) => form.form('rows', { type: 'group' })
       .setFields({ title: { type: 'text' } })
       .setConfig({ nestedNames: true }), values);
+    // The last row has no delete button; one added by hand reaches the same handler
+    app().insertAdjacentHTML('beforeend', '<a class="wa-field-group-delete-btn" data-name="rows" data-position="0" href="#"></a>');
 
-    stratox.deleteGroupField('rows', 0);
+    click(app().querySelector('.wa-field-group-delete-btn'));
+    await nextTick();
 
     expect(values.rows).toEqual([{ title: 'A' }]);
   });
@@ -745,14 +748,17 @@ describe('group fields at runtime', () => {
     expect(new Stratox().getValues()).toEqual({});
   });
 
-  test('editFieldValue takes a comma path or an array and creates missing objects on the way', () => {
-    const stratox = new Stratox();
-    const values = {};
-    stratox.setValues(values);
+  test('typing writes along the comma path in data-name and creates missing objects on the way', async () => {
+    const values = { rows: [{}] };
+    await mount((form) => form.form('rows', { type: 'group' })
+      .setFields({ title: { type: 'text' } })
+      .setConfig({ nestedNames: true }), values);
+    app().insertAdjacentHTML('beforeend', '<input data-name="user,address,city"><input data-name="user,name">');
+    const [city, name] = app().querySelectorAll('input[data-name^="user"]');
 
-    stratox.editFieldValue('user,address,city', 'Lund');
-    stratox.editFieldValue(['user', 'name'], 'Ada');
+    typeInto(city, 'Lund');
+    typeInto(name, 'Ada');
 
-    expect(values).toEqual({ user: { address: { city: 'Lund' }, name: 'Ada' } });
+    expect(values.user).toEqual({ address: { city: 'Lund' }, name: 'Ada' });
   });
 });

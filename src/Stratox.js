@@ -189,25 +189,6 @@ export default class Stratox {
   }
 
   /**
-   * withObserver Immutable
-   * used to either create a new instance or access global callbacks
-   * Observer has a Global notify callback listener that will be triggered
-   * every time observer is updated
-   * @return {StratoxObserver}
-   */
-  static withObserver() {
-    return StratoxObserver;
-  }
-
-  /**
-   * Observer
-   * @return {StratoxObserver}
-   */
-  observer() {
-    return this.#observer;
-  }
-
-  /**
    * Get a config
    * Instance based, and passed on to the builder
    * @param  {string} key
@@ -240,7 +221,7 @@ export default class Stratox {
    * @param  {string} elem String element query selector
    * @return {Stratox}
    */
-  clone(elem) {
+  #clone(elem) {
     const view = new Stratox(elem, this.#app);
     // Partials and blocks are clones made during a render; their handlers go with this view's (audit F10)
     this.#clones.push(view);
@@ -259,14 +240,14 @@ export default class Stratox {
 
   /**
    * Attach a view to specified element string
-   * @example this.attachViewToEl("#table", table, data.table)
+   * @example this.#attachViewToEl("#table", table, data.table)
    * @param  {string} el   Element has string
    * @param  {function} view Expected view function
    * @param  {object} data Data passed to view
    * @return {self}
    */
-  attachViewToEl(el, view, data, call, before) {
-    const clone = this.clone();
+  #attachViewToEl(el, view, data, call, before) {
+    const clone = this.#clone();
     const item = clone.view(view, data);
     clone.setElement(el);
 
@@ -291,7 +272,7 @@ export default class Stratox {
    * @param see "viewEngine" method
    */
   view(...args) {
-    return this.viewEngine(...args);
+    return this.#viewEngine(...args);
   }
 
   /**
@@ -301,7 +282,7 @@ export default class Stratox {
    * @param  {object|StratoxFetch} data
    * @return {StratoxItem}
    */
-  viewEngine(key, data) {
+  #viewEngine(key, data) {
     let viewKey = key;
     let componentKey;
 
@@ -353,7 +334,7 @@ export default class Stratox {
    * @param see "partialEngine" method
    */
   partial(key, data, call) {
-    return this.partialEngine(key, data, call);
+    return this.#partialEngine(key, data, call);
   }
 
   /**
@@ -364,8 +345,8 @@ export default class Stratox {
    * @param  {callable|object} call
    * @return {object|string}
    */
-  partialEngine(key, data, call) {
-    const view = this.clone();
+  #partialEngine(key, data, call) {
+    const view = this.#clone();
     const item = view.view(key, data);
     if (typeof call?.modify === 'function') {
       call.modify.apply(view, [item]);
@@ -384,10 +365,10 @@ export default class Stratox {
    * @return {string}
    */
   block(view, data, config) {
-    const elID = this.getID(this.genRandStr(6));
+    const elID = this.getID(this.#genRandStr(6));
     const doneCall = (typeof config === 'function') ? config : config?.response;
     const output = `<div id="${elID}"></div>`;
-    const inst = this.attachViewToEl(`#${elID}`, view, data, (instArg, item, el) => {
+    const inst = this.#attachViewToEl(`#${elID}`, view, data, (instArg, item, el) => {
       if (typeof doneCall === 'function') {
         doneCall(item.data, instArg, item, el);
       }
@@ -428,7 +409,7 @@ export default class Stratox {
       newData = {};
     }
     newData.type = type;
-    return this.clone().form(name, newData);
+    return this.#clone().form(name, newData);
   }
 
   /**
@@ -438,14 +419,6 @@ export default class Stratox {
    */
   getComponent(name) {
     return this.#app.getComponent(name);
-  }
-
-  /**
-   * Get component object in its purest form
-   * @return {object}
-   */
-  read() {
-    return this.#components;
   }
 
   /**
@@ -568,20 +541,7 @@ export default class Stratox {
     if (typeof prefix !== 'string') {
       newPrefix = 'el';
     }
-    return `stratox-${newPrefix}-${this.getViewCount()}`;
-  }
-
-  /**
-   * Get a unique elemnt string name
-   * @param  {string} prefix
-   * @return {string}
-   */
-  getUniqueElem(prefix) {
-    let newPrefix = prefix;
-    if (typeof prefix !== 'string') {
-      newPrefix = 'el';
-    }
-    return this.getID(`${this.genRandStr(8)}-${newPrefix}`);
+    return `stratox-${newPrefix}-${this.#getViewCount()}`;
   }
 
   /**
@@ -589,7 +549,7 @@ export default class Stratox {
    * @param  {int} length
    * @return {string}
    */
-  genRandStr(length, pad, pad2) {
+  #genRandStr(length, pad, pad2) {
     let p1 = pad;
     let p2 = pad2;
     if (typeof pad !== 'string') {
@@ -661,7 +621,7 @@ export default class Stratox {
     // A selector and a single element both become a list, so html() can loop over it (audit F39)
     const isList = typeof this.#elem?.forEach === 'function';
     if (typeof this.#elem === 'string' || (this.#elem && !isList)) {
-      this.#elem = this.setSelector(this.#elem);
+      this.#elem = this.#setSelector(this.#elem);
     }
     return this.#elem;
   }
@@ -670,7 +630,7 @@ export default class Stratox {
    * Get current view count
    * @return {number}
    */
-  getViewCount() {
+  #getViewCount() {
     return countersOf(this.#app).renders;
   }
 
@@ -680,7 +640,7 @@ export default class Stratox {
    * @param  {callable} call
    * @return {Promise<void>} settles once every component has rendered (V-2)
    */
-  async build(call) {
+  async #build(call) {
     const Handler = Stratox.#formHandlerOf(this.#app);
 
     this.#field = new Handler(this.#components, 'view', this.#app.getConfigs(), this, this.#app.container());
@@ -807,7 +767,7 @@ export default class Stratox {
 
     this.#prepareViews();
     this.#observer = new StratoxObserver(this.#components);
-    this.#ready = this.build((field) => this.#startRendering(field, call));
+    this.#ready = this.#build((field) => this.#startRendering(field, call));
     this.#ready.catch((error) => console.error(error));
     return this.getResponse();
   }
@@ -831,7 +791,7 @@ export default class Stratox {
       isRendering = true;
 
       if (this.#elem && (typeof this.#response === 'string') && this.#response) {
-        this.insertHtml();
+        this.#insertHtml();
       }
       // The first render leaves done and the blocks to the timer below
       if (this.#hasRendered) {
@@ -851,8 +811,8 @@ export default class Stratox {
     if (typeof call === 'function') {
       call.apply(this, [this.#observer]);
     }
-    if (field.hasGroupEvents() && !this.startFormEvents(field)) {
-      this.bindGroupEvents('body');
+    if (field.hasGroupEvents() && !this.#startFormEvents(field)) {
+      this.#bindGroupEvents('body');
     }
 
     this.eventOnload(() => {
@@ -889,10 +849,10 @@ export default class Stratox {
    * @param  {StratoxBuilder} field   An instance of StratoxBuilder
    * @return {void}
    */
-  startFormEvents(field) {
+  #startFormEvents(field) {
     const inst = this;
     if (field.hasGroupEvents() && inst.#elem) {
-      inst.bindGroupEvents(inst.#elem);
+      inst.#bindGroupEvents(inst.#elem);
       return true;
     }
     return false;
@@ -903,7 +863,7 @@ export default class Stratox {
    * @param  {string} elem Element string query selector
    * @return {void}
    */
-  bindGroupEvents(elem) {
+  #bindGroupEvents(elem) {
     const inst = this;
     const bind = () => {
       inst.bindEvent(elem, 'input', (e, target) => {
@@ -920,7 +880,7 @@ export default class Stratox {
         } else if (type === 'checkbox' || type === 'radio') {
           value = target.checked ? value : 0;
         }
-        inst.editFieldValue(key, value);
+        inst.#editFieldValue(key, value);
       });
 
       // One listener decides add or delete before anything renders: an update changes elements
@@ -931,16 +891,16 @@ export default class Stratox {
         const key = target.dataset.name;
         const pos = parseInt(target.dataset.position, 10);
         if (target.classList.contains('wa-field-group-delete-btn')) {
-          inst.deleteGroupField(key, pos);
+          inst.#deleteGroupField(key, pos);
         } else {
-          inst.addGroupField(key, pos, target.classList.contains('after'));
+          inst.#addGroupField(key, pos, target.classList.contains('after'));
         }
       });
     };
     // Bind now when the element is in the page, so the buttons work from the first render; else
     // after a tick, for code that inserts the output itself. Not through onload(), which is the
     // user's callback (audit F49).
-    const elements = typeof elem === 'string' ? this.setSelector(elem) : elem;
+    const elements = typeof elem === 'string' ? this.#setSelector(elem) : elem;
     if ([...(elements ?? [])].some(Boolean)) {
       bind();
     } else {
@@ -1001,7 +961,7 @@ export default class Stratox {
    * @param  {Function} fn   Used to make changes to value
    * @return {void}
    */
-  modifyValue(obj, keys, fn) {
+  #modifyValue(obj, keys, fn) {
     let currentObj = obj;
     for (let i = 0; i < keys.length - 1; i++) {
       const key = keys[i];
@@ -1020,16 +980,16 @@ export default class Stratox {
    * @param {int} pos
    * @param {boolean} after (before (false) / after (true))
    */
-  addGroupField(key, pos, after) {
+  #addGroupField(key, pos, after) {
     const inst = this;
     const nameArr = key.split(',');
     const values = this.#values;
     let position = pos;
 
     if (after) position += 1;
-    this.modifyValue(values, nameArr, (obj, keyB) => {
+    this.#modifyValue(values, nameArr, (obj, keyB) => {
       const newObj = obj;
-      if (!inst.isArray(newObj[keyB])) newObj[keyB] = Object.values(newObj[keyB]);
+      if (!Array.isArray(newObj[keyB])) newObj[keyB] = Object.values(newObj[keyB]);
       newObj[keyB].splice(position, 0, {});
     });
 
@@ -1043,11 +1003,11 @@ export default class Stratox {
    * @param  {int} pos
    * @return {object}
    */
-  deleteGroupField(key, pos) {
+  #deleteGroupField(key, pos) {
     const nameArr = key.split(',');
     const values = this.#values;
 
-    this.modifyValue(values, nameArr, (obj, keyB) => {
+    this.#modifyValue(values, nameArr, (obj, keyB) => {
       const newObj = obj;
       if (newObj[keyB].length > 1) {
         newObj[keyB].splice(pos, 1);
@@ -1064,9 +1024,9 @@ export default class Stratox {
    * @param  {object} value
    * @return {object}
    */
-  editFieldValue(key, value) {
+  #editFieldValue(key, value) {
     const nameArr = Array.isArray(key) ? key : key.split(',');
-    this.modifyValue(this.#values, nameArr, (obj, keyB) => {
+    this.#modifyValue(this.#values, nameArr, (obj, keyB) => {
       const newObj = obj;
       newObj[keyB] = value;
     });
@@ -1078,18 +1038,18 @@ export default class Stratox {
    * keep High performance even though DOM would be stuck in a 100000 loop!
    * @return {void}
    */
-  insertHtml() {
+  #insertHtml() {
     const inst = this;
     if (this.#isPropagationProtected() === false || !inst.#recentlyInserted) {
       inst.#recentlyInserted = true;
-      inst.html(inst.#response);
+      inst.#html(inst.#response);
     } else {
       // DOM Propagation protection
       // Will be triggered if same DOM el is trigger consequently
       if (inst.#insertTimer !== undefined) clearTimeout(inst.#insertTimer);
       inst.#insertTimer = setTimeout(() => {
         inst.#recentlyInserted = false;
-        inst.html(inst.#response);
+        inst.#html(inst.#response);
       }, 0);
     }
   }
@@ -1107,7 +1067,7 @@ export default class Stratox {
    * Set selector/element
    * @param {object}
    */
-  setSelector(elem) {
+  #setSelector(elem) {
     if (typeof document === 'object') {
       if (typeof elem === 'object') {
         return [elem];
@@ -1126,7 +1086,7 @@ export default class Stratox {
    * @param  {string} out
    * @return {void}
    */
-  html(out) {
+  #html(out) {
     const elements = this.getElement();
     if (!elements) {
       return;
@@ -1151,7 +1111,7 @@ export default class Stratox {
    */
   bindEvent(...args) {
     const [selector, event, elem, call] = args;
-    const elements = typeof selector === 'string' ? this.setSelector(selector) : selector;
+    const elements = typeof selector === 'string' ? this.#setSelector(selector) : selector;
     const callback = typeof elem === 'function' ? elem : call;
     const target = typeof elem === 'string' ? elem : null;
 
@@ -1172,15 +1132,6 @@ export default class Stratox {
         };
       }
     });
-  }
-
-  /**
-   * Check if is array
-   * @param  {mixed}  item
-   * @return {bool}
-   */
-  isArray(item) {
-    return Array.isArray(item);
   }
 
   /**
@@ -1216,13 +1167,5 @@ export default class Stratox {
       return { name: `${func.name}#${keys[0]}`, func };
     }
     return { name: key.name, func: key };
-  }
-
-  /**
-   * Has been deprecated and removed
-   */
-  static create(key, data, args) {
-    console.error("The static create function was removed from the Stratox library in version 3.");
-    return this;
   }
 }

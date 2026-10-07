@@ -755,3 +755,29 @@ describe('escaping by default (D-030; audit stratox F11, fixed)', () => {
     expect(outputs).toEqual(['', '', '', '']);
   });
 });
+
+describe('public surface (V-8, D-045)', () => {
+  test('internals are not reachable from outside, and removed members are gone', () => {
+    const view = new Stratox();
+    const internal = [
+      'build', 'insertHtml', 'html', 'viewEngine', 'partialEngine', 'attachViewToEl', 'clone', 'setSelector',
+      'modifyValue', 'addGroupField', 'deleteGroupField', 'editFieldValue', 'startFormEvents', 'bindGroupEvents',
+      'genRandStr', 'getViewCount', 'getUniqueElem', 'isArray', 'read', 'observer',
+    ];
+
+    expect(internal.filter((name) => name in view)).toEqual([]);
+    expect(Stratox.create).toBeUndefined();
+    expect(Stratox.withObserver).toBeUndefined();
+  });
+
+  test('the documented view API is still there', () => {
+    const view = new Stratox();
+    const documented = [
+      'view', 'form', 'partial', 'block', 'update', 'updateAll', 'bind', 'on', 'execute', 'ready', 'done',
+      'onload', 'eventOnload', 'setValues', 'getValues', 'add', 'container', 'setElement', 'withComponent',
+      'getComponent', 'getID', 'getItem', 'getResponse', 'getElement', 'getApp', 'getConfig', 'bindEvent',
+    ];
+
+    expect(documented.filter((name) => typeof view[name] !== 'function')).toEqual([]);
+  });
+});

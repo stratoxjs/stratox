@@ -9,20 +9,6 @@
 export default class StratoxContainer {
   #service = {};
 
-  static #shared;
-
-  /**
-   * Immutable container
-   * @param  {string}     method call container method
-   * @param  {...spread}  args pass args to method
-   * @return {mixed}
-   */
-  static open(method, ...args) {
-    if (!this.#shared) this.#shared = new StratoxContainer();
-    if (typeof method === 'string') return this.#shared[method](...args);
-    return this.#shared;
-  }
-
   /**
    * Has container/factory
    * @param  {string}  key Uniq identifier

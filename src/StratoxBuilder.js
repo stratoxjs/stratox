@@ -16,6 +16,29 @@ import {
 const ADD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M16 2 L16 30 M2 16 L30 16" /></svg>';
 const DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M2 30 L30 2 M30 30 L2 2" /></svg>';
 
+// The form markup's layout classes, used unless the app's "classes" config sets one (D-046).
+// Classes the code depends on are written next to these, not here.
+const DEFAULT_CLASSES = {
+  field: 'mb-15',
+  fieldWidth: 'w-full',
+  message: 'message hide',
+  description: 'description legend',
+  radio: 'radio items small',
+  checkbox: 'checkbox items small',
+  itemTitle: 'title',
+  submit: 'submit grow flex justify-end',
+  group: 'mb-20',
+  groupRow: 'group relative card-3 mb-15 rounded border border-primary',
+  addBefore: 'inline-block pad top-0 left-1/2 -translate-x-2/4 -translate-y-2/4 absolute z-10',
+  addAfter: 'inline-block pad bottom-0 left-1/2 -translate-x-2/4 translate-y-2/4 absolute z-10',
+  delete: 'inline-block pad right-0 top-0 absolute z-10',
+};
+
+const DEFAULT_ICONS = {
+  add: ADD_ICON,
+  delete: DELETE_ICON,
+};
+
 export default class StratoxBuilder {
   json;
 
@@ -73,6 +96,33 @@ export default class StratoxBuilder {
     this.settings = settings;
     this.containerInst = container;
     this.view = view;
+  }
+
+  /**
+   * The class for a part of the form markup: the app's "classes" config, or the default (D-046)
+   * @param  {string} key  e.g. "field", "message", "groupRow"
+   * @return {string}
+   */
+  getClass(key) {
+    return this.settings?.classes?.[key] ?? DEFAULT_CLASSES[key] ?? '';
+  }
+
+  /**
+   * The markup of a group button icon: the app's "icons" config, or the default (D-046)
+   * @param  {string} key  "add" or "delete"
+   * @return {string}
+   */
+  #icon(key) {
+    return this.settings?.icons?.[key] ?? DEFAULT_ICONS[key];
+  }
+
+  /**
+   * A class attribute value: the given classes joined, empty ones left out, escaped
+   * @param  {...string} classes
+   * @return {string}
+   */
+  classList(...classes) {
+    return this.escapeHtml(classes.filter((name) => typeof name === 'string' && name !== '').join(' '));
   }
 
   /**
@@ -232,11 +282,11 @@ export default class StratoxBuilder {
         let row = '';
 
         if (config.controls === true) {
-          row += `<div class="group relative card-3 mb-15 rounded border border-primary" data-length="${rowCount}">`;
+          row += `<div class="${this.classList(this.getClass('groupRow'))}" data-length="${rowCount}">`;
           if (rowCount > 1) {
-            row += `<a class="wa-field-group-delete-btn form-group-icon inline-block pad right-0 top-0 absolute z-10" ${buttonData} href="#">${DELETE_ICON}</a>`;
+            row += `<a class="${this.classList('wa-field-group-delete-btn form-group-icon', this.getClass('delete'))}" ${buttonData} href="#">${this.#icon('delete')}</a>`;
           }
-          row += `<a class="wa-field-group-btn form-group-icon before inline-block pad top-0 left-1/2 -translate-x-2/4 -translate-y-2/4 absolute z-10" ${buttonData} href="#">${ADD_ICON}</a>`;
+          row += `<a class="${this.classList('wa-field-group-btn form-group-icon before', this.getClass('addBefore'))}" ${buttonData} href="#">${this.#icon('add')}</a>`;
         }
 
         Object.entries(groupFields).forEach(([key, field]) => {
@@ -249,7 +299,7 @@ export default class StratoxBuilder {
         });
 
         if (config.controls === true) {
-          row += `<a class="wa-field-group-btn form-group-icon after inline-block pad bottom-0 left-1/2 -translate-x-2/4 translate-y-2/4 absolute z-10" ${buttonData} href="#">${ADD_ICON}</a>`;
+          row += `<a class="${this.classList('wa-field-group-btn form-group-icon after', this.getClass('addAfter'))}" ${buttonData} href="#">${this.#icon('add')}</a>`;
           row += '</div>';
         }
         return callback(row, entry);

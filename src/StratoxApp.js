@@ -25,6 +25,8 @@ function defaultConfigs() {
     cache: false, // Automatically clear cache if is false on dynamic import
     popegation: true, // Automatic DOM popegation protection
     morph: true, // Updates change only what differs, so focus and typed text survive (D-043)
+    classes: {}, // Form builder layout classes; the builder has the defaults (D-046)
+    icons: {}, // Form builder group button icons: add, delete (D-046)
   };
 }
 
@@ -45,16 +47,20 @@ export default class StratoxApp {
 
   /**
    * Change configs
-   * @param {object} configs  directory, handlers ({ fields, helper }), cache, propagation, morph
+   * @param {object} configs  directory, handlers ({ fields, helper }), cache, propagation, morph,
+   *                           classes, icons
    * @return {self}
    */
   setConfigs(configs) {
-    // "handlers" is merged one level deep, so { handlers: { fields } } keeps the default helper (audit F12)
-    const { handlers, ...rest } = configs;
+    // These are merged one level deep, so { handlers: { fields } } keeps the default helper (audit F12)
+    // and { classes: { field } } keeps the other classes (D-046)
+    const { handlers, classes, icons, ...rest } = configs;
     Object.assign(this.#configs, rest);
-    if (typeof handlers === 'object' && handlers !== null) {
-      this.#configs.handlers = { ...this.#configs.handlers, ...handlers };
-    }
+    Object.entries({ handlers, classes, icons }).forEach(([key, value]) => {
+      if (typeof value === 'object' && value !== null) {
+        this.#configs[key] = { ...this.#configs[key], ...value };
+      }
+    });
     return this;
   }
 

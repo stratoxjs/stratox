@@ -103,6 +103,18 @@ describe('text field and the container', () => {
     expect(output).toContain('class="mb-15 field-name half"');
   });
 
+  test('conAttr.class stays the same on every render, and the definition is not changed (audit stratox F50, fixed)', () => {
+    const definition = { type: 'text', conAttr: { class: 'wide' } };
+    const stratox = new Stratox();
+    const item = stratox.form('email', definition);
+    stratox.execute();
+    item.update();
+    item.update();
+
+    expect(stratox.getResponse()).toContain('class="mb-15 field-email wide"');
+    expect(definition.conAttr).toEqual({ class: 'wide' });
+  });
+
   test('conAttr.id replaces the generated container id (audit stratox F30, fixed)', () => {
     const output = render((form) => form.form('name', { conAttr: { id: 'mine' } }));
 

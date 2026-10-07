@@ -17,15 +17,15 @@ export default class StratoxTemplate extends StratoxBuilder {
   container(call) {
     let requiredMark = '';
     let out = '';
-    let attrClass = ' w-full';
     if ((this.getValidation('length', 0) > 0) || (this.getValidation('hasLength', 1) > 0)) {
       requiredMark = '*';
     }
 
-    if (typeof this.conAttr?.class === 'string') {
-      attrClass = ` ${this.conAttr.class}`;
-    }
-    this.conAttr.class = `mb-15 field-${this.nameJoin}${attrClass}`;
+    // conAttr.class replaces the width class; field-<name> is a styling hook that always stays
+    const widthClass = (typeof this.conAttr?.class === 'string') ? this.conAttr.class : this.getClass('fieldWidth');
+    this.conAttr.class = [this.getClass('field'), `field-${this.nameJoin}`, widthClass]
+      .filter((name) => name !== '')
+      .join(' ');
 
     // conAttr.id replaces the generated id instead of adding a second one (audit F30)
     const { id = this.getFieldID(), ...otherAttr } = this.conAttr;
@@ -33,8 +33,8 @@ export default class StratoxTemplate extends StratoxBuilder {
     // A form without a root element marks its fields, so its events can tell them apart (audit F42)
     const marker = this.formMarker ? ` data-stratox="${this.formMarker}"` : '';
     out = `<div id="${this.escapeHtml(id)}" data-index="${this.index}"${marker}${conAttr}>`;
-    if (this.label) out += `<label>${this.label}${requiredMark}<div class="message hide"></div></label>`;
-    if (this.description) out += `<div class="description legend">${this.description}</div>`;
+    if (this.label) out += `<label>${this.label}${requiredMark}<div class="${this.classList(this.getClass('message'))}"></div></label>`;
+    if (this.description) out += `<div class="${this.classList(this.getClass('description'))}">${this.description}</div>`;
     out += call();
     out += '</div>';
     return out;
@@ -156,7 +156,7 @@ export default class StratoxTemplate extends StratoxBuilder {
       if (typeof this.data.items === 'object') {
         Object.entries(this.data.items).forEach(([value, name]) => {
           const checked = (this.isChecked(value)) ? ' checked="checked"' : '';
-          out += `<label class="radio items small"><input${attr} value="${this.escapeHtml(value)}"${checked}><span class="title">${name}</span></label>`;
+          out += `<label class="${this.classList(this.getClass('radio'))}"><input${attr} value="${this.escapeHtml(value)}"${checked}><span class="${this.classList(this.getClass('itemTitle'))}">${name}</span></label>`;
         });
       } else {
         console.warn('Object items parameter is missing.');
@@ -185,7 +185,7 @@ export default class StratoxTemplate extends StratoxBuilder {
       if (hasItems) {
         Object.entries(items).forEach(([value, name]) => {
           const checked = (this.isChecked(value)) ? ' checked="checked"' : '';
-          out += `<label class="checkbox items small"><input${attr} value="${this.escapeHtml(value)}"${checked}><span class="title">${name}</span></label>`;
+          out += `<label class="${this.classList(this.getClass('checkbox'))}"><input${attr} value="${this.escapeHtml(value)}"${checked}><span class="${this.classList(this.getClass('itemTitle'))}">${name}</span></label>`;
         });
       } else {
         console.warn('Object items parameter is missing.');
@@ -208,21 +208,18 @@ export default class StratoxTemplate extends StratoxBuilder {
       ...attributes,
     };
     const attr = this.getAttr(args);
-    return `<div class="submit grow flex justify-end"><input${attr}></div>`;
+    return `<div class="${this.classList(this.getClass('submit'))}"><input${attr}></div>`;
   }
 
   /**
-     * Group field(s)
-     * @TailwindClasses relative card-3 mb-15 rounded border border-primary inline-block pad
-     * @TailwindClasses absolute z-10 top-0 bottom-0 right-0 left-1/2
-     * @TailwindClasses -translate-x-2/4 translate-y-2/4 -translate-y-2/4
+     * Group field(s). The layout classes come from getClass() (D-046)
      * @return {string}
      */
   group() {
     return this.container(() => {
       let out = '';
       // The wrapper and the rows get ids of their own, not the group's (audit F35)
-      out += `<div id="${this.getFieldID()}-group" class="mb-20 wa-advanced-grouped-field">`;
+      out += `<div id="${this.getFieldID()}-group" class="${this.classList(this.getClass('group'), 'wa-advanced-grouped-field')}">`;
       this.index++;
       this.groupFactory((row) => {
         out += row;

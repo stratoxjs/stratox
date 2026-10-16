@@ -19,3 +19,15 @@ import {
 export {
   Stratox, StratoxApp, StratoxContainer, StratoxObserver, StratoxBuilder, StratoxTemplate, html, raw, escape, SafeHtml,
 };
+
+// Types only: they add nothing to the JavaScript
+export type {
+  ElementList, ViewElement, ViewKey, ExecuteCallback, DoneCallback, OnloadCallback, UpdateCallback, EventCallback,
+  PartialOptions, PartialResult, BlockCallback, BlockOptions, BlockResult, BoundEventCallback,
+} from './Stratox.js';
+export type { AppConfigs, Component } from './StratoxApp.js';
+export type { Factory } from './StratoxContainer.js';
+export type { ObserverData, ObserverCallback } from './StratoxObserver.js';
+export type { FieldDefinition } from './StratoxBuilder.js';
+// StratoxItem is not exported at runtime; form() and view() return one
+export type { default as StratoxItem, ItemObject } from './StratoxItem.js';

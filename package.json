@@ -4,6 +4,7 @@
   "description": "JavaScript template library designed for the effortless creation of component, views and user interfaces (UI).",
   "type": "module",
   "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "files": [
     "dist"
   ],

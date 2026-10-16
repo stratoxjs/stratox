@@ -3,9 +3,9 @@
   "version": "3.3.0",
   "description": "JavaScript template library designed for the effortless creation of component, views and user interfaces (UI).",
   "type": "module",
-  "main": "src/index.js",
+  "main": "dist/index.js",
   "files": [
-    "src"
+    "dist"
   ],
   "directories": {
     "src": "src"

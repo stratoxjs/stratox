@@ -6,18 +6,20 @@
  * Copyright: Apache License 2.0
  */
 
+/* eslint-disable @typescript-eslint/no-unused-vars -- every field method gets helper, used or not */
+
 import StratoxBuilder from './StratoxBuilder.js';
 
 export default class StratoxTemplate extends StratoxBuilder {
   /**
      * Create a container for you form item
-     * @param  {callable} call return form item inside the callable
-     * @return {string}
+     * @param  call return form item inside the callable
      */
-  container(call) {
+  container(call: () => string): string {
     let requiredMark = '';
     let out = '';
-    if ((this.getValidation('length', 0) > 0) || (this.getValidation('hasLength', 1) > 0)) {
+    // The validation values are numbers
+    if (((this.getValidation('length', 0) as number) > 0) || ((this.getValidation('hasLength', 1) as number) > 0)) {
       requiredMark = '*';
     }
 
@@ -42,10 +44,9 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Single input field (without container)
-     * @param  {object} attributes Add attr to input tag
-     * @return {string}
+     * @param  attributes Add attr to input tag
      */
-  input(helper, attributes) {
+  input(helper?: unknown, attributes?: Record<string, unknown>): string {
     let newAttr = attributes;
     if (typeof newAttr !== 'object') newAttr = {};
 
@@ -63,49 +64,43 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Regular input field
-     * @return {string}
      */
-  text(helper) {
+  text(helper: unknown): string {
     return this.container(() => this.input());
   }
 
   /**
      * Password input field
-     * @return {string}
      */
-  password(helper) {
+  password(helper: unknown): string {
     return this.container(() => this.input(helper, { type: 'password' }));
   }
 
   /**
      * Date input field
-     * @return {string}
      */
-  date(helper) {
+  date(helper: unknown): string {
     return this.container(() => this.input(helper, { type: 'date' }));
   }
 
   /**
      * Date time input field
-     * @return {string}
      */
-  datetime(helper) {
+  datetime(helper: unknown): string {
     return this.container(() => this.input(helper, { type: 'datetime-local' }));
   }
 
   /**
      * Hidden input field
-     * @return {string}
      */
-  hidden(helper) {
+  hidden(helper: unknown): string {
     return this.input(helper, { type: 'hidden' });
   }
 
   /**
      * Textarea field
-     * @return {string}
      */
-  textarea(helper) {
+  textarea(helper: unknown): string {
     const attr = this.getAttr({
       name: this.name,
       'data-index': this.index,
@@ -116,9 +111,8 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Select field
-     * @return {string}
      */
-  select(helper) {
+  select(helper: unknown): string {
     const attrName = ((this.attr && this.attr.multiple) ? `${this.name}[]` : this.name);
     const attr = this.getAttr({
       name: attrName,
@@ -142,9 +136,8 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Radio input field
-     * @return {string}
      */
-  radio(helper) {
+  radio(helper: unknown): string {
     const attr = this.getAttr({
       type: 'radio',
       name: this.name,
@@ -167,9 +160,8 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Checkbox input field
-     * @return {string}
      */
-  checkbox(helper) {
+  checkbox(helper: unknown): string {
     // Without items the field warns like select and radio instead of throwing (audit F14)
     const { items } = this.data;
     const hasItems = (typeof items === 'object' && items !== null);
@@ -196,10 +188,9 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Submit button field
-     * @return {string}
      */
-  submit(helper) {
-    const attributes = {};
+  submit(helper: unknown): string {
+    const attributes: Record<string, unknown> = {};
     const args = {
       type: 'submit',
       class: 'button bg-primary',
@@ -213,9 +204,8 @@ export default class StratoxTemplate extends StratoxBuilder {
 
   /**
      * Group field(s). The layout classes come from getClass() (D-046)
-     * @return {string}
      */
-  group() {
+  group(): string {
     return this.container(() => {
       let out = '';
       // The wrapper and the rows get ids of their own, not the group's (audit F35)

@@ -15,6 +15,11 @@
     "test:dev": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:browser": "vitest run --config vitest.browser.config.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:dist": "npm run build && vitest run --mode dist",
+    "test:browser:dist": "npm run build && vitest run --config vitest.browser.config.js --mode dist",
+    "prepublishOnly": "npm run build",
     "lint": "eslint .",
     "lint:fix": "eslint --fix ."
   },
@@ -46,12 +51,15 @@
   "license": "Apache-2.0",
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/browser-playwright": "^5.0.3",
     "@vitest/coverage-v8": "^5.0.3",
     "eslint": "^9.18.0",
     "globals": "^17.13.0",
     "happy-dom": "^20.14.5",
     "playwright": "^1.63.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.71.2",
     "vitest": "^5.0.3"
   }
 }

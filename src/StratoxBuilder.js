@@ -313,8 +313,8 @@ export default class StratoxBuilder {
    */
   getFields() {
     let out = '';
-    this.groupFactory((o, val) => {
-      out += o;
+    this.groupFactory((rowHtml) => {
+      out += rowHtml;
     });
     return out;
   }
@@ -360,8 +360,8 @@ export default class StratoxBuilder {
    * @return {string|bool}
    */
   getValidation(key, argKey) {
-    const vl = this.getValidateItem(key);
-    return (vl && vl[argKey] !== undefined) ? vl[argKey] : false;
+    const validation = this.getValidateItem(key);
+    return (validation && validation[argKey] !== undefined) ? validation[argKey] : false;
   }
 
   /**
@@ -536,16 +536,15 @@ export default class StratoxBuilder {
    */
   #padFieldValues() {
     if (this.values) this.#values = this.values;
-    const inst = this;
-    const hasAVal = false;
-    const { nameSplit } = this; const li = (nameSplit.length - 1);
-    const last = nameSplit[li];
+    const { nameSplit } = this;
+    const lastIndex = (nameSplit.length - 1);
+    const last = nameSplit[lastIndex];
     let key;
     let valueObj = this.#values;
 
     if (!valueObj) valueObj = {};
 
-    for (let i = 0; i < li; i++) {
+    for (let i = 0; i < lastIndex; i++) {
       key = nameSplit[i];
       if (valueObj[key] !== undefined) valueObj = valueObj[key];
     }

@@ -7,24 +7,98 @@
  */
 
 import StratoxApp from './StratoxApp.js';
+import type { AppConfigs, Component } from './StratoxApp.js';
 import StratoxContainer from './StratoxContainer.js';
 import StratoxBuilder from './StratoxBuilder.js';
+import type { FieldDefinition } from './StratoxBuilder.js';
 import StratoxObserver from './StratoxObserver.js';
 import StratoxItem from './StratoxItem.js';
 import { addHandler, addDelegatedHandler, clearHandlers } from './StratoxHandlers.js';
 import { SafeHtml } from './StratoxHtml.js';
 import { morphInto } from './StratoxMorph.js';
 
+/** A list of elements, such as a NodeList or an array; empty entries are skipped */
+export interface ElementList extends Iterable<Element | null> {
+  forEach(callback: (element: Element | null) => void): void;
+}
+
+/** Where a view renders: a selector (#id, .class or any query), an element, or a list of elements */
+export type ViewElement = string | Element | ElementList;
+
+/** What view(), partial() and block() take: a view name ("Card" or "Card#key"), a component, or { key: component } */
+export type ViewKey = string | Component | Record<string, Component>;
+
+/** The callback of execute(); `this` is the view */
+export type ExecuteCallback = (this: Stratox, observer: StratoxObserver) => void;
+
+/** The callback of done(): "load" after the first render, "update" after the later ones; `this` is the view */
+export type DoneCallback = (
+  this: Stratox, field: StratoxBuilder, observer: StratoxObserver, reason: 'load' | 'update',
+) => void;
+
+/** The callback of onload(); `this` is the view */
+export type OnloadCallback = (this: Stratox, field: StratoxBuilder, observer: StratoxObserver) => void;
+
+/** A callback of update() and updateAll(): it gets a view's data (its props) and its item */
+export type UpdateCallback = (data: Record<string, unknown>, item: StratoxItem) => void;
+
+/** A callback of bind() and on() (D-044); `this` is the view */
+export type EventCallback = (
+  this: Stratox, props: Record<string, unknown>, view: Stratox, item: StratoxItem, event: Event,
+) => void;
+
+/** The third argument of partial() as an object */
+export interface PartialOptions {
+  /** Called with the partial's item before it renders; `this` is the partial's view */
+  modify?: (this: Stratox, item: StratoxItem) => void;
+  /** The partial's execute() callback */
+  response?: ExecuteCallback;
+}
+
+/** What partial() returns: its markup, plus the plain output, its view and its item */
+export type PartialResult = SafeHtml & { output: string; view: Stratox; item: StratoxItem };
+
+/** The block's callback, when its view has rendered */
+export type BlockCallback = (data: Record<string, unknown>, view: Stratox, item: StratoxItem, element: string) => void;
+
+/** The third argument of block() as an object */
+export interface BlockOptions {
+  /** Called before the block's view renders; `this` is the block's view */
+  modify?: (this: Stratox, view: Stratox, item: StratoxItem, element: string) => void;
+  /** Called when the block's view has rendered */
+  response?: BlockCallback;
+}
+
+/** What block() returns: the placeholder's markup, plus the plain output and the block's view */
+export type BlockResult = SafeHtml & { output: string; view: Stratox };
+
+/** A callback of bindEvent(): `this` and `target` are the element the event was caught on */
+export type BoundEventCallback = (this: HTMLElement, event: Event, target: HTMLElement) => void;
+
+/** What each app counts (see countersOf()) */
+interface AppCounters {
+  renders: number;
+  forms: number;
+  componentKeys: WeakMap<Component, string>;
+  componentKeyCount: number;
+  timestamp: number;
+}
+
+/** A component module that build() has to import */
+interface ComponentImport {
+  key: string;
+  file: string;
+  isFieldType?: boolean;
+}
+
 // What each app counts, kept out of StratoxApp's public API (D-042)
-const appCounters = new WeakMap();
+const appCounters = new WeakMap<StratoxApp, AppCounters>();
 
 /**
  * The counters of an app: renders (for getID()), form markers, the key each component function
  * renders from (audit F1), and the timestamp that busts the module cache once per app (audit F17)
- * @param  {StratoxApp} app
- * @return {object}
  */
-function countersOf(app) {
+function countersOf(app: StratoxApp): AppCounters {
   if (!appCounters.has(app)) {
     appCounters.set(app, {
       renders: 0,
@@ -34,59 +108,60 @@ function countersOf(app) {
       timestamp: Date.now(),
     });
   }
-  return appCounters.get(app);
+  // Set above when it was missing
+  return appCounters.get(app)!;
 }
 
 export default class Stratox {
   // The app of views made without one; the static API works on it (V-7, D-042)
   static #defaultApp = new StratoxApp();
 
-  #app;
+  #app: StratoxApp;
 
-  #field;
+  // Set by #build() and execute(), before the render flow that uses them (see execute())
+  #field!: StratoxBuilder;
 
-  #components = {};
+  #components: Record<string, StratoxItem | FieldDefinition> = {};
 
-  #observer;
+  #observer!: StratoxObserver;
 
   // Has execute() rendered once? Until then, done and the blocks wait for the onload timer.
   #hasRendered = false;
 
-  #elem;
+  #elem: ViewElement | null | undefined;
 
-  #values = {};
+  #values: Record<string, unknown> = {};
 
-  #creator = {};
+  #creator: Record<string, StratoxItem> = {};
 
-  #response;
+  #response: string | undefined;
 
-  #container;
+  #container: StratoxContainer;
 
-  #insertTimer;
+  #insertTimer: ReturnType<typeof setTimeout> | undefined;
 
   #recentlyInserted = false;
 
-  #done;
+  #done: DoneCallback | undefined;
 
-  #onload;
+  #onload: OnloadCallback | undefined;
 
-  #ready = Promise.resolve();
+  #ready: Promise<void> = Promise.resolve();
 
-  #formMarker;
+  #formMarker: string | undefined;
 
-  #blockStates = [];
+  #blockStates: ((...args: unknown[]) => void)[] = [];
 
-  #item = {};
+  #item: StratoxItem | Record<string, never> = {};
 
-  #clones = [];
+  #clones: Stratox[] = [];
 
   /**
    * Start the Stratox JS instance
-   * @param {string|object} elem (#elem, .elem, .elem[data-id="test"], $("#elem"))
-   * @param {StratoxApp} app  From Stratox.createApp(); leave out for the default app (D-042)
-   * @return {self}
+   * @param elem (#elem, .elem, .elem[data-id="test"], $("#elem"))
+   * @param app  From Stratox.createApp(); leave out for the default app (D-042)
    */
-  constructor(elem, app) {
+  constructor(elem?: ViewElement | null, app?: StratoxApp) {
     if (app !== undefined && !(app instanceof StratoxApp)) {
       throw new Error('Argument 2 (app) has to be a StratoxApp from Stratox.createApp(), or left out for the default app.');
     }
@@ -103,53 +178,53 @@ export default class Stratox {
 
   /**
    * The default app: views made without an app use it, and the static API works on it (D-042)
-   * @return {StratoxApp}
    */
-  static get app() {
+  static get app(): StratoxApp {
     return Stratox.#defaultApp;
   }
 
   /**
    * Make an app with its own configs, components and services, for example one per island
    * on a page: new Stratox('#island', app) (V-7, D-042)
-   * @param  {object} configs  See StratoxApp.setConfigs()
-   * @return {StratoxApp}
+   * @param  configs  See StratoxApp.setConfigs()
    */
-  static createApp(configs) {
+  static createApp(configs?: Partial<AppConfigs>): StratoxApp {
     return new StratoxApp(configs);
   }
 
   /**
    * Configurations of the default app
-   * @param {object} configs
    */
-  static setConfigs(configs) {
+  static setConfigs(configs: Partial<AppConfigs>): void {
     Stratox.#defaultApp.setConfigs(configs);
   }
 
   /**
    * Get config from the default app's configurations
-   * @param  {string|empty} key
-   * @return {mixed}
+   * @param  key  Leave out for every config
    */
-  static getConfigs(key) {
-    return Stratox.#defaultApp.getConfigs(key);
+  static getConfigs(): AppConfigs;
+
+  static getConfigs<K extends string>(key: K): AppConfigs[K];
+
+  static getConfigs(key?: string): unknown {
+    // Undefined gives every config, as getConfigs() does
+    return Stratox.#defaultApp.getConfigs(key as string);
   }
 
   /**
    * Get the default app's form handler
-   * @return {StratoxBuilder} the StratoxBuilder class or a class extending it
+   * @return the StratoxBuilder class or a class extending it
    */
-  static getFormHandler() {
+  static getFormHandler(): typeof StratoxBuilder {
     return Stratox.#formHandlerOf(Stratox.#defaultApp);
   }
 
   /**
    * Get an app's form handler: the "handlers.fields" config, or StratoxBuilder
-   * @param  {StratoxApp} app
-   * @return {StratoxBuilder} the StratoxBuilder class or a class extending it
+   * @return the StratoxBuilder class or a class extending it
    */
-  static #formHandlerOf(app) {
+  static #formHandlerOf(app: StratoxApp): typeof StratoxBuilder {
     const handler = app.getConfigs('handlers').fields;
     if (handler === null || handler === undefined) {
       return StratoxBuilder;
@@ -162,66 +237,56 @@ export default class Stratox {
 
   /**
    * Register a component in the default app
-   * @param  {string}   key View name/key
-   * @param  {Function} fn
-   * @return {void}
+   * @param  key View name/key
    */
-  static setComponent(key, fn) {
+  static setComponent(key: string, fn: Component): void {
     Stratox.#defaultApp.setComponent(key, fn);
   }
 
   /**
    * Register a component in this view's app
-   * @param  {string}   key
-   * @param  {Function} fn
-   * @return {void}
    */
-  withComponent(key, fn) {
+  withComponent(key: string, fn: Component): void {
     this.#app.setComponent(key, fn);
   }
 
   /**
    * The app this view belongs to (D-042)
-   * @return {StratoxApp}
    */
-  getApp() {
+  getApp(): StratoxApp {
     return this.#app;
   }
 
   /**
    * Get a config
    * Instance based, and passed on to the builder
-   * @param  {string} key
-   * @return {mixed}
    */
-  getConfig(key) {
+  getConfig<K extends string>(key: K): AppConfigs[K] {
     return this.#app.getConfigs(key);
   }
 
   /**
    * You can set element later.
    * E.g. If you set it in your template view then it will start to auto-update on observer change!
-   * @param {string|object} elem (#elem, .elem, .elem[data-id="test"], $("#elem"))
+   * @param elem (#elem, .elem, .elem[data-id="test"], $("#elem"))
    */
-  setElement(elem) {
+  setElement(elem: ViewElement): void {
     this.#elem = elem;
   }
 
   /**
    * You can pass objects, instances, and factories to your views
    * Re-name it to getContainer?
-   * @return {StratoxContainer}
    */
-  container() {
+  container(): StratoxContainer {
     return this.#app.container();
   }
 
   /**
    * Open new Stratox instance
-   * @param  {string} elem String element query selector
-   * @return {Stratox}
+   * @param  elem String element query selector
    */
-  #clone(elem) {
+  #clone(elem?: ViewElement): Stratox {
     const view = new Stratox(elem, this.#app);
     // Partials and blocks are clones made during a render; their handlers go with this view's (audit F10)
     this.#clones.push(view);
@@ -230,9 +295,8 @@ export default class Stratox {
 
   /**
    * Remove the event handlers of the last render, also those of its partials and blocks (audit F10)
-   * @return {void}
    */
-  #clearHandlers() {
+  #clearHandlers(): void {
     clearHandlers(this);
     this.#clones.forEach((view) => view.#clearHandlers());
     this.#clones = [];
@@ -241,12 +305,18 @@ export default class Stratox {
   /**
    * Attach a view to specified element string
    * @example this.#attachViewToEl("#table", table, data.table)
-   * @param  {string} el   Element has string
-   * @param  {function} view Expected view function
-   * @param  {object} data Data passed to view
-   * @return {self}
+   * @param  el   Element has string
+   * @param  view Expected view function
+   * @param  data Data passed to view
+   * @return the new view
    */
-  #attachViewToEl(el, view, data, call, before) {
+  #attachViewToEl(
+    el: string,
+    view: ViewKey,
+    data: Record<string, unknown> | undefined,
+    call: (clone: Stratox, item: StratoxItem, el: string) => void,
+    before: BlockOptions['modify'],
+  ): Stratox {
     const clone = this.#clone();
     const item = clone.view(view, data);
     clone.setElement(el);
@@ -269,22 +339,20 @@ export default class Stratox {
 
   /**
    * Easily create a view
-   * @param see "viewEngine" method
+   * @param args see "viewEngine" method
    */
-  view(...args) {
+  view(...args: [key: ViewKey, data?: Record<string, unknown>]): StratoxItem {
     return this.#viewEngine(...args);
   }
 
   /**
    * The view engine
    * Should ONLY be used in view method and extending classes
-   * @param  {string|function|object} key
-   * @param  {object|StratoxFetch} data
-   * @return {StratoxItem}
    */
-  #viewEngine(key, data) {
-    let viewKey = key;
-    let componentKey;
+  #viewEngine(key: ViewKey, data?: Record<string, unknown>): StratoxItem {
+    // A component or { key: component } is replaced by its name below
+    let viewKey = key as string;
+    let componentKey: string | undefined;
 
     if (typeof key === 'function' || typeof key === 'object') {
       const component = this.#getSetCompFromKey(key);
@@ -308,11 +376,8 @@ export default class Stratox {
    * The registry key a component function renders from. Normally its view name ("Card#defualt").
    * A different function with the same name, or another anonymous function, gets its own key
    * ("Card#defualt~1"), so it renders itself instead of the first one (audit F1).
-   * @param  {string}   viewName
-   * @param  {function} func
-   * @return {string}
    */
-  #componentKey(viewName, func) {
+  #componentKey(viewName: string, func: Component): string {
     const counters = countersOf(this.#app);
     let key = counters.componentKeys.get(func);
     if (!key) {
@@ -331,27 +396,31 @@ export default class Stratox {
   /**
    * Create a partial to the view meaning it is not self contained
    * but rather a part of the view making it a static component but has better performance
-   * @param see "partialEngine" method
+   * @param key, data, call  see "partialEngine" method
    */
-  partial(key, data, call) {
+  partial(key: ViewKey, data?: Record<string, unknown>, call?: ExecuteCallback | PartialOptions): PartialResult {
     return this.#partialEngine(key, data, call);
   }
 
   /**
    * The partial view engine
    * Should ONLY be used in view method and extending classes
-   * @param  {string|object|function} key  View key/name, use it as a string or {viewName: "#element"}.
-   * @param  {object} data The view data
-   * @param  {callable|object} call
-   * @return {object|string}
+   * @param  key  View key/name, use it as a string or {viewName: "#element"}.
+   * @param  data The view data
+   * @param  call An execute() callback, or { modify, response }
    */
-  #partialEngine(key, data, call) {
+  #partialEngine(
+    key: ViewKey,
+    data: Record<string, unknown> | undefined,
+    call: ExecuteCallback | PartialOptions | undefined,
+  ): PartialResult {
     const view = this.#clone();
     const item = view.view(key, data);
-    if (typeof call?.modify === 'function') {
-      call.modify.apply(view, [item]);
+    // `as`: TypeScript cannot read modify and response on the function case, where they are undefined
+    if (typeof (call as PartialOptions | undefined)?.modify === 'function') {
+      (call as PartialOptions).modify!.apply(view, [item]);
     }
-    const output = view.execute(typeof call?.response === 'function' ? call.response : call);
+    const output = view.execute(typeof (call as PartialOptions | undefined)?.response === 'function' ? (call as PartialOptions).response : call as ExecuteCallback | undefined);
     // Markup, so html`${view.partial(...)}` inserts it as it is (D-030); output stays the plain string
     return Object.assign(new SafeHtml(output), { output, view, item });
   }
@@ -359,12 +428,10 @@ export default class Stratox {
   /**
    * Create a self contained block
    * This is a special method that need exta implementation to work!
-   * @param  {string|object|function} view  View key/name, use it as a string or {viewName: "#element"}.
-   * @param  {object|StratoxFetch} data
-   * @param  {object} config
-   * @return {string}
+   * @param  view  View key/name, use it as a string or {viewName: "#element"}.
+   * @param  config  The callback when the block has rendered, or { modify, response }
    */
-  block(view, data, config) {
+  block(view: ViewKey, data?: Record<string, unknown>, config?: BlockCallback | BlockOptions): BlockResult {
     const elID = this.getID(this.#genRandStr(6));
     const doneCall = (typeof config === 'function') ? config : config?.response;
     const output = `<div id="${elID}"></div>`;
@@ -372,23 +439,22 @@ export default class Stratox {
       if (typeof doneCall === 'function') {
         doneCall(item.data, clone, item, el);
       }
-    }, config?.modify);
+    }, (config as BlockOptions | undefined)?.modify);
 
     // Markup, so html`${view.block(...)}` inserts the placeholder as it is (D-030)
     return Object.assign(new SafeHtml(output), { output, view: blockView });
   }
 
-  getItem() {
+  getItem(): StratoxItem | Record<string, never> {
     return this.#item;
   }
 
   /**
    * Easily create and get multiple fields
-   * @param {string} name  Field name
-   * @param {object} data  The form data
-   * @return {StratoxItem} (will return an instance of StratoxItem)
+   * @param name  Field name
+   * @param data  The form data
    */
-  form(name, data) {
+  form(name: string, data?: Record<string, unknown>): StratoxItem {
     const newObj = (this.#components[name]) ? this.#components[name] : {};
     Object.assign(newObj, data);
     this.#creator[name] = StratoxItem.form(name, data);
@@ -398,36 +464,35 @@ export default class Stratox {
 
   /**
    * Get a field
-   * @param  {string} name The field name
-   * @param  {string} type The Expected field type
-   * @param  {object} data The field data e.g. label, attributes
-   * @return {StratoxItem|string}
+   * @param  name The field name
+   * @param  type The Expected field type
+   * @param  data The field data e.g. label, attributes
    */
-  getField(name, type, data) {
+  getField(name: string, type: string, data?: Record<string, unknown>): StratoxItem {
     let newData = data;
     if (typeof data !== 'object') {
       newData = {};
     }
-    newData.type = type;
+    // An object either way: data, or the new one
+    newData!.type = type;
     return this.#clone().form(name, newData);
   }
 
   /**
    * Get a registered component function (audit F5, D-029)
-   * @param  {string} name The name it was registered under, by setComponent() or view()
-   * @return {function|null} Null when nothing is registered under the name
+   * @param  name The name it was registered under, by setComponent() or view()
+   * @return Null when nothing is registered under the name
    */
-  getComponent(name) {
+  getComponent(name: string): Component | null {
     return this.#app.getComponent(name);
   }
 
   /**
    * Update view (will only execute changes to the view)
-   * @param  {string|StratoxItem} key  Component name/key
-   * @param  {object|callable} data Component data
-   * @return {void}
+   * @param  key  Component name/key, an item, or a callback for every view; leave out to render again
+   * @param  data Component data, or a callback that changes it
    */
-  update(key, data) {
+  update(key?: string | number | StratoxItem | UpdateCallback, data?: Record<string, unknown> | UpdateCallback): this {
     if (typeof key === 'function') {
       return this.updateAll(key);
     }
@@ -439,10 +504,11 @@ export default class Stratox {
       this.#components[key.getName()] = key;
     } else {
       const component = this.#findComponent(key);
+      // The component is a view or form item, found by name; a missing one throws, as before
       if (typeof data === 'function') {
-        data(component?.data, component);
+        data(component?.data as Record<string, unknown>, component as StratoxItem);
       } else {
-        Object.assign(component.data, data);
+        Object.assign(component!.data!, data);
       }
     }
     // Before execute() there is nothing to render yet; execute() renders the changed data (audit F8)
@@ -454,10 +520,9 @@ export default class Stratox {
    * Find a view or form item by the name given to update(). A view is stored as "Card#defualt",
    * a form item under its bare name (audit F32); a view wins when both exist.
    * Before execute() the items are only in the creator list (audit F8).
-   * @param  {string} name  e.g. "Card", "Card#defualt" or a form field name
-   * @return {StratoxItem|object|undefined}
+   * @param  name  e.g. "Card", "Card#defualt" or a form field name
    */
-  #findComponent(name) {
+  #findComponent(name: string | number): StratoxItem | FieldDefinition | undefined {
     const viewKey = StratoxItem.getViewName(name);
     const found = this.#components[viewKey] ?? this.#components[name];
     if (found) {
@@ -470,14 +535,15 @@ export default class Stratox {
 
   /**
    * Will update all views in instance
-   * @param  {callable} fn
-   * @return {self}
+   * @param  update  false: change the data without rendering again
    */
-  updateAll(fn, update) {
+  updateAll(fn: UpdateCallback, update?: boolean): this {
     // Before execute() the views are only in the creator list (audit F8)
     const components = this.#observer ? this.#components : this.#creator;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     Object.entries(components).forEach(([name, row]) => {
-      fn(row?.data, row);
+      // Views and form items, or plain definitions given to add()
+      fn(row?.data as Record<string, unknown>, row as StratoxItem);
     });
     if (update !== false) {
       this.#observer?.set(this.#components);
@@ -487,10 +553,11 @@ export default class Stratox {
 
   /**
    * Bind a event to a click function
-   * @param  {Function} fn event callable
-   * @return {string}      string handler
+   * @param  fn event callable
+   * @param  update  false: change the data without rendering again
+   * @return string handler
    */
-  bind(fn, update) {
+  bind(fn: EventCallback, update?: boolean): string {
     // One window function for all handlers; this view's handlers are replaced on each render (audit F10)
     return addHandler(this, (event) => {
       event.preventDefault();
@@ -504,12 +571,12 @@ export default class Stratox {
    * Handle an event without inline JavaScript: write the returned attribute inside a tag,
    * <button ${view.on('click', fn)}>. The callback and update work as in bind(), but the
    * default action is not prevented; fn calls event.preventDefault() when it needs to (D-044).
-   * @param  {string}   eventName  e.g. "click", "input", "change", "submit"
-   * @param  {function} fn         (props, view, item, event), this is the view
-   * @param  {boolean}  update     false: change the data without rendering again
-   * @return {SafeHtml} e.g. data-stratox-click="7"
+   * @param  eventName  e.g. "click", "input", "change", "submit"
+   * @param  fn         (props, view, item, event), this is the view
+   * @param  update     false: change the data without rendering again
+   * @return e.g. data-stratox-click="7"
    */
-  on(eventName, fn, update) {
+  on(eventName: string, fn: EventCallback, update?: boolean): SafeHtml {
     if (typeof eventName !== 'string' || !/^[a-z]+$/.test(eventName)) {
       throw new Error(`Argument 1 (eventName) has to be an event name in lowercase letters, such as "click"; got "${String(eventName)}".`);
     }
@@ -524,18 +591,16 @@ export default class Stratox {
 
   /**
    * Has view loaded?
-   * @return {Boolean}
    */
-  hasView() {
+  hasView(): boolean {
     return (typeof this.#response === 'string');
   }
 
   /**
    * Get a somewhat unique identifier
-   * @param  {string} prefix Add a prefix to view count
-   * @return {string}
+   * @param  prefix Add a prefix to view count
    */
-  getID(prefix) {
+  getID(prefix?: string): string {
     let newPrefix = prefix;
     if (typeof prefix !== 'string') {
       newPrefix = 'el';
@@ -545,10 +610,8 @@ export default class Stratox {
 
   /**
    * Get a random string
-   * @param  {int} length
-   * @return {string}
    */
-  #genRandStr(length, prefixArg, suffixArg) {
+  #genRandStr(length: number, prefixArg?: string, suffixArg?: string): string {
     let prefix = prefixArg;
     let suffix = suffixArg;
     if (typeof prefixArg !== 'string') {
@@ -562,27 +625,22 @@ export default class Stratox {
 
   /**
    * Get view response
-   * @return {string}
    */
-  getResponse() {
+  getResponse(): string {
     return (this.#response ?? '');
   }
 
   /**
    * Trigger callback when script is ready
-   * @param  {Function} fn
-   * @param  {number} time
-   * @return {void}
    */
-  eventOnload(fn, time = 0) {
+  eventOnload(fn: () => void, time = 0): void {
     setTimeout(fn, time);
   }
 
   /**
    * Set form values
-   * @param {object} values
    */
-  setValues(values) {
+  setValues(values: Record<string, unknown>): void {
     if (typeof values !== 'object') throw new Error('The argument 1 has to be an object');
     this.#values = values;
     // After execute() the builder holds the values too; give it the new object, so the next render shows it (audit F46)
@@ -592,57 +650,55 @@ export default class Stratox {
   /**
    * Get the form values: the object given to setValues(), kept up to date while the user
    * types and adds or removes group rows (V-9). It is the same object, not a copy.
-   * @return {object}
    */
-  getValues() {
+  getValues(): Record<string, unknown> {
     return this.#values;
   }
 
   /**
    * Advanced option to add view and form data
-   * @param {mixed} key  The view key/name or object form StratoxItem instance
-   * @param {object} data Pass data to view
+   * @param key  The view key/name or object form StratoxItem instance
+   * @param data Pass data to view; needed with a key
    */
-  add(key, data) {
+  add(key: string | StratoxItem, data?: FieldDefinition): this {
     if (key instanceof StratoxItem) {
       this.#components[key.getName()] = key;
     } else {
-      this.#components[key] = data;
+      this.#components[key] = data!;
     }
     return this;
   }
 
   /**
    * Get DOM element
-   * @return {StratoxDom}
+   * @return the list of elements, or null or undefined when there is none
    */
-  getElement() {
+  getElement(): ElementList | null | undefined {
     // A selector and a single element both become a list, so html() can loop over it (audit F39)
-    const isList = typeof this.#elem?.forEach === 'function';
+    const isList = typeof (this.#elem as Partial<ElementList> | null | undefined)?.forEach === 'function';
     if (typeof this.#elem === 'string' || (this.#elem && !isList)) {
-      this.#elem = this.#setSelector(this.#elem);
+      this.#elem = this.#setSelector(this.#elem as string | Element);
     }
-    return this.#elem;
+    return this.#elem as ElementList | null | undefined;
   }
 
   /**
    * Get current view count
-   * @return {number}
    */
-  #getViewCount() {
+  #getViewCount(): number {
     return countersOf(this.#app).renders;
   }
 
   /**
    * Build the response: find every component, import the missing ones from the "directory"
    * config, and call `call` with the form builder once, when all of them are there (see execute())
-   * @param  {callable} call
-   * @return {Promise<void>} settles once every component has rendered (V-2)
+   * @return settles once every component has rendered (V-2)
    */
-  async #build(call) {
+  async #build(call: (field: StratoxBuilder) => void): Promise<void> {
     const Handler = Stratox.#formHandlerOf(this.#app);
 
-    this.#field = new Handler(this.#components, 'view', this.#app.getConfigs(), this, this.#app.container());
+    // The builder reads items and plain definitions alike
+    this.#field = new Handler(this.#components as Record<string, FieldDefinition>, 'view', this.#app.getConfigs(), this, this.#app.container());
     const hasGroup = Object.values(this.#components).some((item) => item?.type === 'group');
     if (!this.#elem && hasGroup) {
       // Without a root element the group events go to body; the marker tells this form's fields apart (audit F42)
@@ -674,16 +730,16 @@ export default class Stratox {
    * under its key here. Otherwise it renders the module Card.js.
    * A form field, or a group child at any depth, whose type is neither a field method nor a
    * registered component renders the module named by its type: "Card" loads Card.js (audit F45).
-   * @return {Array<{ key: string, file: string, isFieldType?: boolean }>}
    */
-  #findImports() {
-    const imports = [];
+  #findImports(): ComponentImport[] {
+    const imports: ComponentImport[] = [];
     Object.entries(this.#components).forEach(([key, data]) => {
       if (data.compType === 'form') {
         this.#findFieldImports(data, imports);
         return;
       }
-      if (this.#field.hasComponent(data.type)) {
+      // A number or no type is looked up as text, and found or not
+      if (this.#field.hasComponent(data.type as string)) {
         return;
       }
       const file = key.split('#')[0];
@@ -699,28 +755,26 @@ export default class Stratox {
 
   /**
    * Add the field types of a form field and its group children that build() has to import
-   * @param  {object} field    A form item or a group child definition
-   * @param  {Array<object>} imports  Added to; each type once
-   * @return {void}
+   * @param  field    A form item or a group child definition
+   * @param  imports  Added to; each type once
    */
-  #findFieldImports(field, imports) {
+  #findFieldImports(field: StratoxItem | FieldDefinition, imports: ComponentImport[]): void {
     const { type } = field;
-    const isKnown = this.#field.hasComponent(type) || imports.some((item) => item.key === type);
+    const isKnown = this.#field.hasComponent(type as string) || imports.some((item) => item.key === type);
     if (typeof type === 'string' && type !== '' && !isKnown) {
       imports.push({ key: type, file: type, isFieldType: true });
     }
     if (typeof field.fields === 'object' && field.fields !== null) {
-      Object.values(field.fields).forEach((child) => this.#findFieldImports(child, imports));
+      Object.values(field.fields).forEach((child) => this.#findFieldImports(child as FieldDefinition, imports));
     }
   }
 
   /**
    * Import the module for a field type from the "directory" config. If it cannot be loaded,
    * only that field is left out: the error is logged and the rest of the form renders (audit F16).
-   * @param  {string} type  The field type, e.g. "Card" for Card.js
-   * @return {Promise<void>}
+   * @param  type  The field type, e.g. "Card" for Card.js
    */
-  async #importFieldType(type) {
+  async #importFieldType(type: string): Promise<void> {
     try {
       await this.#importComponent(type, type);
     } catch (error) {
@@ -730,16 +784,16 @@ export default class Stratox {
 
   /**
    * Import a component module from the "directory" config and register it under `key`
-   * @param  {string} key   The view key, e.g. "Card#key"
-   * @param  {string} file  The file name without ".js", e.g. "Card"
-   * @return {Promise<void>}
+   * @param  key   The view key, e.g. "Card#key"
+   * @param  file  The file name without ".js", e.g. "Card"
    */
-  async #importComponent(key, file) {
+  async #importComponent(key: string, file: string): Promise<void> {
     let dir = this.#app.getConfigs('directory');
     if (!dir.endsWith('/')) dir += '/';
     const module = await import(/* @vite-ignore */ `${dir}${file}.js${this.#cacheParam()}`);
     Object.entries(module).forEach((entry) => {
-      this.#app.setComponent(key, entry);
+      // An export of the module; setComponent() throws when it is not a function
+      this.#app.setComponent(key, entry as [string, Component]);
     });
   }
 
@@ -754,10 +808,9 @@ export default class Stratox {
    * the form events and, after a timer, calls done with "load", onload and the blocks. Later
    * execute() and update() calls notify the observer; those renders call done with "update"
    * and load the blocks at once.
-   * @param  {callable} call
-   * @return {string} the response; empty until the components have rendered
+   * @return the response; empty until the components have rendered
    */
-  execute(call) {
+  execute(call?: ExecuteCallback): string {
     // Already built: render again
     if (typeof this.#observer === 'object') {
       this.#observer.notify();
@@ -773,11 +826,9 @@ export default class Stratox {
 
   /**
    * Render on every notify of the observer, and render now (see execute())
-   * @param  {StratoxBuilder} field
-   * @param  {callable} call  The callback of execute()
-   * @return {void}
+   * @param  call  The callback of execute()
    */
-  #startRendering(field, call) {
+  #startRendering(field: StratoxBuilder, call: ExecuteCallback | undefined): void {
     // A render that this render triggers itself, from done or a block, is skipped
     let isRendering = false;
     this.#observer.factory(() => {
@@ -829,28 +880,28 @@ export default class Stratox {
    * Wait for the last execute(): resolves when every component, also the ones loaded from
    * the "directory" config, has rendered; rejects with the first error (V-2, audit F3).
    * Before the first execute() it is already resolved.
-   * @return {Promise<void>}
    */
-  ready() {
+  ready(): Promise<void> {
     return this.#ready.then(() => undefined);
   }
 
-  onload(fn) {
+  onload(fn: OnloadCallback): void {
     this.#onload = fn;
   }
 
-  done(fn) {
+  done(fn: DoneCallback): void {
     this.#done = fn;
   }
 
   /**
    * Start form events. This should either be called in execute callable or inside a view template
-   * @param  {StratoxBuilder} field   An instance of StratoxBuilder
-   * @return {void}
+   * @param  field   An instance of StratoxBuilder
+   * @return true when the events were bound to the view's element
    */
-  #startFormEvents(field) {
+  #startFormEvents(field: StratoxBuilder): boolean {
     if (field.hasGroupEvents() && this.#elem) {
-      this.#bindGroupEvents(this.#elem);
+      // A list by now: the render wrote into it through getElement()
+      this.#bindGroupEvents(this.#elem as ElementList);
       return true;
     }
     return false;
@@ -858,26 +909,26 @@ export default class Stratox {
 
   /**
    * Bind grouped event to DOM
-   * @param  {string} elem Element string query selector
-   * @return {void}
+   * @param  elem Element string query selector
    */
-  #bindGroupEvents(elem) {
+  #bindGroupEvents(elem: string | ElementList): void {
     const bind = () => {
       this.bindEvent(elem, 'input', (event, target) => {
         if (!this.#ownsElement(target)) return;
         const key = target.dataset.name;
         const type = target.getAttribute('type');
-        let value = (target.value ?? '');
-        if (type === 'checkbox' && target.name.endsWith('[]')) {
+        // The events come from form controls
+        let value: unknown = ((target as HTMLInputElement).value ?? '');
+        if (type === 'checkbox' && (target as HTMLInputElement).name.endsWith('[]')) {
           // A checkbox with several items keeps an array of its checked values (audit F40)
-          const boxes = [...event.currentTarget.querySelectorAll('input[type="checkbox"]')];
+          const boxes = [...(event.currentTarget as Element).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
           value = boxes
             .filter((box) => box.dataset.name === key && box.checked && this.#ownsElement(box))
             .map((box) => box.value);
         } else if (type === 'checkbox' || type === 'radio') {
-          value = target.checked ? value : 0;
+          value = (target as HTMLInputElement).checked ? value : 0;
         }
-        this.#editFieldValue(key, value);
+        this.#editFieldValue(key!, value);
       });
 
       // One listener decides add or delete before anything renders: an update changes elements
@@ -885,8 +936,9 @@ export default class Stratox {
       this.bindEvent(elem, 'click', '.wa-field-group-btn, .wa-field-group-delete-btn', (event, target) => {
         if (!this.#ownsElement(target)) return;
         event.preventDefault();
-        const key = target.dataset.name;
-        const position = parseInt(target.dataset.position, 10);
+        // The group buttons have both, see groupFactory()
+        const key = target.dataset.name!;
+        const position = parseInt(target.dataset.position!, 10);
         if (target.classList.contains('wa-field-group-delete-btn')) {
           this.#deleteGroupField(key, position);
         } else {
@@ -910,11 +962,9 @@ export default class Stratox {
    * elements inside its own marked containers: not other forms' fields, not other inputs on the page
    * (audit F42, F48). A form with a root element only hears its root; there an element marked by
    * another form is not this one's.
-   * @param  {Element} element
-   * @return {boolean}
    */
-  #ownsElement(element) {
-    const marked = element.closest('[data-stratox]');
+  #ownsElement(element: Element): boolean {
+    const marked = element.closest<HTMLElement>('[data-stratox]');
     if (this.#formMarker) {
       return marked?.dataset.stratox === this.#formMarker;
     }
@@ -923,9 +973,8 @@ export default class Stratox {
 
   /**
    * Prepare all views from data
-   * @return {void}
    */
-  #prepareViews() {
+  #prepareViews(): void {
     if (Object.keys(this.#creator).length > 0) {
       Object.values(this.#creator).forEach((item) => {
         // An item passed to a group's setFields renders inside the group only (audit F37)
@@ -936,10 +985,8 @@ export default class Stratox {
 
   /**
    * This will load all block states when they are ready
-   * @param  {object} field
-   * @return {void}
    */
-  #loadBlockStates(field) {
+  #loadBlockStates(field: StratoxBuilder): void {
     if (this.#blockStates.length > 0) {
       for (let i = 0; i < this.#blockStates.length; i++) {
         this.#blockStates[i].apply(this, [field, this.#observer]);
@@ -950,19 +997,21 @@ export default class Stratox {
 
   /**
    * Traverse the values from jointName
-   * @param  {object}   obj
-   * @param  {Array}   keys
-   * @param  {Function} fn   Used to make changes to value
-   * @return {void}
+   * @param  fn   Used to make changes to value
    */
-  #modifyValue(obj, keys, fn) {
+  #modifyValue(
+    obj: Record<string, unknown>,
+    keys: string[],
+    fn: (parent: Record<string, unknown>, lastKey: string) => void,
+  ): void {
     let currentObj = obj;
     for (let i = 0; i < keys.length - 1; i++) {
       const key = keys[i];
       if (currentObj[key] === undefined || typeof currentObj[key] !== 'object') {
         currentObj[key] = {};
       }
-      currentObj = currentObj[key];
+      // An object: made one above when it was not
+      currentObj = currentObj[key] as Record<string, unknown>;
     }
     const lastKey = keys[keys.length - 1];
     fn(currentObj, lastKey);
@@ -970,19 +1019,18 @@ export default class Stratox {
 
   /**
    * Create a grouped field
-   * @param {string} key
-   * @param {int} pos
-   * @param {boolean} after (before (false) / after (true))
+   * @param after (before (false) / after (true))
    */
-  #addGroupField(key, pos, after) {
+  #addGroupField(key: string, pos: number, after: boolean): Record<string, unknown> {
     const names = key.split(',');
     const values = this.#values;
     let position = pos;
 
     if (after) position += 1;
     this.#modifyValue(values, names, (parent, lastKey) => {
-      if (!Array.isArray(parent[lastKey])) parent[lastKey] = Object.values(parent[lastKey]);
-      parent[lastKey].splice(position, 0, {});
+      // The group's rows: an array, or an object of rows
+      if (!Array.isArray(parent[lastKey])) parent[lastKey] = Object.values(parent[lastKey] as object);
+      (parent[lastKey] as unknown[]).splice(position, 0, {});
     });
 
     this.#observer.notify();
@@ -991,17 +1039,15 @@ export default class Stratox {
 
   /**
    * Delete a grouped field
-   * @param  {string} key
-   * @param  {int} pos
-   * @return {object}
    */
-  #deleteGroupField(key, pos) {
+  #deleteGroupField(key: string, pos: number): Record<string, unknown> {
     const names = key.split(',');
     const values = this.#values;
 
     this.#modifyValue(values, names, (parent, lastKey) => {
-      if (parent[lastKey].length > 1) {
-        parent[lastKey].splice(pos, 1);
+      // The group's rows
+      if ((parent[lastKey] as unknown[]).length > 1) {
+        (parent[lastKey] as unknown[]).splice(pos, 1);
       }
     });
 
@@ -1011,11 +1057,9 @@ export default class Stratox {
 
   /**
    * Will save the value changes to field value object
-   * @param  {string} key
-   * @param  {object} value
-   * @return {object}
+   * @param  key  A comma path, or its parts
    */
-  #editFieldValue(key, value) {
+  #editFieldValue(key: string | string[], value: unknown): Record<string, unknown> {
     const names = Array.isArray(key) ? key : key.split(',');
     this.#modifyValue(this.#values, names, (parent, lastKey) => {
       parent[lastKey] = value;
@@ -1026,19 +1070,19 @@ export default class Stratox {
   /**
    * Insert HTML, will protect you from unintended DOM Propagation and
    * keep High performance even though DOM would be stuck in a 100000 loop!
-   * @return {void}
    */
-  #insertHtml() {
+  #insertHtml(): void {
+    // Called only with a response (see #startRendering())
     if (this.#isPropagationProtected() === false || !this.#recentlyInserted) {
       this.#recentlyInserted = true;
-      this.#html(this.#response);
+      this.#html(this.#response!);
     } else {
       // DOM Propagation protection
       // Will be triggered if same DOM el is trigger consequently
       if (this.#insertTimer !== undefined) clearTimeout(this.#insertTimer);
       this.#insertTimer = setTimeout(() => {
         this.#recentlyInserted = false;
-        this.#html(this.#response);
+        this.#html(this.#response!);
       }, 0);
     }
   }
@@ -1046,17 +1090,15 @@ export default class Stratox {
   /**
    * Is DOM propagation protection on? Reads the config key "propagation", and the
    * misspelled "popegation" that older code uses. When both are set, "propagation" wins.
-   * @return {boolean}
    */
-  #isPropagationProtected() {
+  #isPropagationProtected(): boolean {
     return this.#app.getConfigs('propagation') ?? this.#app.getConfigs('popegation');
   }
 
   /**
    * Set selector/element
-   * @param {object}
    */
-  #setSelector(elem) {
+  #setSelector(elem: string | Element): ElementList | null {
     if (typeof document === 'object') {
       if (typeof elem === 'object') {
         return [elem];
@@ -1072,10 +1114,8 @@ export default class Stratox {
   /**
    * Write HTML into the view's element(s). Content that is there already is updated in place,
    * so focus and typed text survive; the config morph: false replaces it instead (D-043).
-   * @param  {string} out
-   * @return {void}
    */
-  #html(out) {
+  #html(out: string): void {
     const elements = this.getElement();
     if (!elements) {
       return;
@@ -1095,21 +1135,28 @@ export default class Stratox {
 
   /**
    * Easy to work with event handler
-   * @param  {array|spread} argument
-   * @return {void}
+   * @param  args  (elements, event, callback) or (elements, event, selector, callback): with a
+   *               selector, the callback gets the closest element that matches it
    */
-  bindEvent(...args) {
+  bindEvent(...args: [
+    selector: string | ElementList,
+    event: string,
+    elemOrCallback: string | BoundEventCallback,
+    call?: BoundEventCallback,
+  ]): void {
     const [selector, event, elem, call] = args;
-    const elements = typeof selector === 'string' ? this.#setSelector(selector) : selector;
-    const callback = typeof elem === 'function' ? elem : call;
+    // A selector that finds nothing outside a browser gives null, and throws below, as before
+    const elements = typeof selector === 'string' ? this.#setSelector(selector)! : selector;
+    const callback = typeof elem === 'function' ? elem : call!;
     const target = typeof elem === 'string' ? elem : null;
 
     elements.forEach((item) => {
       if (item) {
-        const el = item;
-        const eventHandler = (e) => {
-          let targetElem = e.target;
-          if (target) targetElem = e.target.closest(target);
+        const el: Element & { off?: () => void } = item;
+        const eventHandler = (e: Event) => {
+          // The event comes from an element
+          let targetElem = e.target as HTMLElement | null;
+          if (target) targetElem = (e.target as HTMLElement).closest<HTMLElement>(target);
           if (targetElem) callback.apply(targetElem, [e, targetElem]);
         };
         el.addEventListener(event, eventHandler);
@@ -1125,11 +1172,8 @@ export default class Stratox {
 
   /**
    * Will pass on container
-   * @param  {string} key
-   * @param  {object} obj
-   * @return {StratoxItem}
    */
-  #initItemView(key, obj) {
+  #initItemView(key: string, obj: Record<string, unknown>): StratoxItem {
     const item = StratoxItem.view(key, obj);
     item.setContainer(this.#container);
     return item;
@@ -1137,19 +1181,16 @@ export default class Stratox {
 
   /**
    * Get cache parameter
-   * @return {string}
    */
-  #cacheParam() {
+  #cacheParam(): string {
     // One timestamp per app, so a page load imports a module once per app (audit F17)
     return this.#app.getConfigs('cache') === false ? `?v=${countersOf(this.#app).timestamp}` : '';
   }
 
   /**
    * Return possible component setter
-   * @param  {function|object} key
-   * @return {object}
    */
-  #getSetCompFromKey(key) {
+  #getSetCompFromKey(key: Component | Record<string, Component>): { name: string; func: Component } {
     if (typeof key === 'object') {
       const keys = Object.keys(key);
       const func = key[keys[0]];

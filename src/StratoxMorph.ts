@@ -10,11 +10,8 @@ const ELEMENT_NODE = 1;
 
 /**
  * Make the content of `element` match `html`
- * @param  {Element} element
- * @param  {string}  html
- * @return {void}
  */
-export function morphInto(element, html) {
+export function morphInto(element: Element, html: string): void {
   const template = element.ownerDocument.createElement('template');
   template.innerHTML = html;
   morphChildren(element, template.content);
@@ -23,11 +20,10 @@ export function morphInto(element, html) {
 /**
  * Make the children of `current` match the children of `wanted`, position by position.
  * Wanted nodes that are used are moved out of `wanted`, so a static list is walked.
- * @param  {Node} current  In the page
- * @param  {Node} wanted   Parsed from the new HTML
- * @return {void}
+ * @param  current  In the page
+ * @param  wanted   Parsed from the new HTML
  */
-function morphChildren(current, wanted) {
+function morphChildren(current: Node, wanted: Node): void {
   const wantedNodes = [...wanted.childNodes];
   wantedNodes.forEach((want, index) => {
     const node = current.childNodes[index];
@@ -40,33 +36,28 @@ function morphChildren(current, wanted) {
     }
   });
   while (current.childNodes.length > wantedNodes.length) {
-    current.lastChild.remove();
+    current.lastChild!.remove();
   }
 }
 
 /**
  * Can `node` be updated into `want`? Another tag, id or input type is another element.
- * @param  {Node} node
- * @param  {Node} want
- * @return {boolean}
+ * Here and in morphNode(), `as` tells TypeScript what the nodeType and nodeName checks found.
  */
-function isSameKind(node, want) {
+function isSameKind(node: Node, want: Node): boolean {
   if (node.nodeType !== want.nodeType || node.nodeName !== want.nodeName) {
     return false;
   }
   if (node.nodeType !== ELEMENT_NODE) {
     return true;
   }
-  return node.id === want.id && node.getAttribute('type') === want.getAttribute('type');
+  return (node as Element).id === (want as Element).id && (node as Element).getAttribute('type') === (want as Element).getAttribute('type');
 }
 
 /**
  * Update one node into `want`
- * @param  {Node} node
- * @param  {Node} want
- * @return {void}
  */
-function morphNode(node, want) {
+function morphNode(node: Node, want: Node): void {
   if (node.nodeType !== ELEMENT_NODE) {
     // Text and comments
     if (node.nodeValue !== want.nodeValue) {
@@ -75,24 +66,24 @@ function morphNode(node, want) {
     return;
   }
   // Read before the attributes change: the user's state is kept unless the markup changes it
-  const valueChanged = node.getAttribute('value') !== want.getAttribute('value');
-  const checkedChanged = node.hasAttribute('checked') !== want.hasAttribute('checked');
-  const selectedChanged = node.hasAttribute('selected') !== want.hasAttribute('selected');
-  syncAttributes(node, want);
+  const valueChanged = (node as Element).getAttribute('value') !== (want as Element).getAttribute('value');
+  const checkedChanged = (node as Element).hasAttribute('checked') !== (want as Element).hasAttribute('checked');
+  const selectedChanged = (node as Element).hasAttribute('selected') !== (want as Element).hasAttribute('selected');
+  syncAttributes(node as Element, want as Element);
 
   if (node.nodeName === 'INPUT') {
-    if (valueChanged) node.value = want.value;
-    if (checkedChanged) node.checked = want.checked;
+    if (valueChanged) (node as HTMLInputElement).value = (want as HTMLInputElement).value;
+    if (checkedChanged) (node as HTMLInputElement).checked = (want as HTMLInputElement).checked;
     return;
   }
   if (node.nodeName === 'OPTION' && selectedChanged) {
-    node.selected = want.selected;
+    (node as HTMLOptionElement).selected = (want as HTMLOptionElement).selected;
   }
   if (node.nodeName === 'TEXTAREA') {
     // The text inside a textarea is its value in the markup
-    if (node.defaultValue !== want.defaultValue) {
-      node.defaultValue = want.defaultValue;
-      node.value = want.defaultValue;
+    if ((node as HTMLTextAreaElement).defaultValue !== (want as HTMLTextAreaElement).defaultValue) {
+      (node as HTMLTextAreaElement).defaultValue = (want as HTMLTextAreaElement).defaultValue;
+      (node as HTMLTextAreaElement).value = (want as HTMLTextAreaElement).defaultValue;
     }
     return;
   }
@@ -101,11 +92,8 @@ function morphNode(node, want) {
 
 /**
  * Give `node` exactly the attributes of `want`
- * @param  {Element} node
- * @param  {Element} want
- * @return {void}
  */
-function syncAttributes(node, want) {
+function syncAttributes(node: Element, want: Element): void {
   [...node.attributes].forEach(({ name }) => {
     if (!want.hasAttribute(name)) {
       node.removeAttribute(name);

@@ -287,15 +287,15 @@ export default class Stratox {
     let componentKey;
 
     if (typeof key === 'function' || typeof key === 'object') {
-      const comp = this.#getSetCompFromKey(key);
-      this.#app.setComponent(comp.name, comp.func);
-      viewKey = comp.name;
-      componentKey = this.#componentKey(StratoxItem.getViewName(comp.name), comp.func);
+      const component = this.#getSetCompFromKey(key);
+      this.#app.setComponent(component.name, component.func);
+      viewKey = component.name;
+      componentKey = this.#componentKey(StratoxItem.getViewName(component.name), component.func);
     }
     // A view shown again merges into the rendered view's data; update() then renders it (audit F7)
-    const newObj = this.#components[StratoxItem.getViewName(viewKey)]?.data || {};
-    Object.assign(newObj, data);
-    this.#creator[viewKey] = this.#initItemView(viewKey, newObj);
+    const viewData = this.#components[StratoxItem.getViewName(viewKey)]?.data || {};
+    Object.assign(viewData, data);
+    this.#creator[viewKey] = this.#initItemView(viewKey, viewData);
     if (componentKey) {
       // The item keeps its view name for update(); its type says which function renders it
       this.#creator[viewKey].setType(componentKey);
@@ -368,14 +368,14 @@ export default class Stratox {
     const elID = this.getID(this.#genRandStr(6));
     const doneCall = (typeof config === 'function') ? config : config?.response;
     const output = `<div id="${elID}"></div>`;
-    const inst = this.#attachViewToEl(`#${elID}`, view, data, (instArg, item, el) => {
+    const blockView = this.#attachViewToEl(`#${elID}`, view, data, (clone, item, el) => {
       if (typeof doneCall === 'function') {
-        doneCall(item.data, instArg, item, el);
+        doneCall(item.data, clone, item, el);
       }
     }, config?.modify);
 
     // Markup, so html`${view.block(...)}` inserts the placeholder as it is (D-030)
-    return Object.assign(new SafeHtml(output), { output, view: inst });
+    return Object.assign(new SafeHtml(output), { output, view: blockView });
   }
 
   getItem() {
@@ -491,12 +491,11 @@ export default class Stratox {
    * @return {string}      string handler
    */
   bind(fn, update) {
-    const inst = this;
     // One window function for all handlers; this view's handlers are replaced on each render (audit F10)
     return addHandler(this, (event) => {
       event.preventDefault();
-      inst.updateAll((data, item) => {
-        fn.apply(inst, [data, inst, item, event]);
+      this.updateAll((data, item) => {
+        fn.apply(this, [data, this, item, event]);
       }, (update !== false));
     });
   }
@@ -549,16 +548,16 @@ export default class Stratox {
    * @param  {int} length
    * @return {string}
    */
-  #genRandStr(length, pad, pad2) {
-    let p1 = pad;
-    let p2 = pad2;
-    if (typeof pad !== 'string') {
-      p1 = '';
+  #genRandStr(length, prefixArg, suffixArg) {
+    let prefix = prefixArg;
+    let suffix = suffixArg;
+    if (typeof prefixArg !== 'string') {
+      prefix = '';
     }
-    if (typeof pad2 !== 'string') {
-      p2 = '';
+    if (typeof suffixArg !== 'string') {
+      suffix = '';
     }
-    return p1 + Math.random().toString(36).substring(2, 2 + length) + p2;
+    return prefix + Math.random().toString(36).substring(2, 2 + length) + suffix;
   }
 
   /**
@@ -850,9 +849,8 @@ export default class Stratox {
    * @return {void}
    */
   #startFormEvents(field) {
-    const inst = this;
-    if (field.hasGroupEvents() && inst.#elem) {
-      inst.#bindGroupEvents(inst.#elem);
+    if (field.hasGroupEvents() && this.#elem) {
+      this.#bindGroupEvents(this.#elem);
       return true;
     }
     return false;
@@ -864,36 +862,35 @@ export default class Stratox {
    * @return {void}
    */
   #bindGroupEvents(elem) {
-    const inst = this;
     const bind = () => {
-      inst.bindEvent(elem, 'input', (e, target) => {
-        if (!inst.#ownsElement(target)) return;
+      this.bindEvent(elem, 'input', (event, target) => {
+        if (!this.#ownsElement(target)) return;
         const key = target.dataset.name;
         const type = target.getAttribute('type');
         let value = (target.value ?? '');
         if (type === 'checkbox' && target.name.endsWith('[]')) {
           // A checkbox with several items keeps an array of its checked values (audit F40)
-          const boxes = [...e.currentTarget.querySelectorAll('input[type="checkbox"]')];
+          const boxes = [...event.currentTarget.querySelectorAll('input[type="checkbox"]')];
           value = boxes
-            .filter((box) => box.dataset.name === key && box.checked && inst.#ownsElement(box))
+            .filter((box) => box.dataset.name === key && box.checked && this.#ownsElement(box))
             .map((box) => box.value);
         } else if (type === 'checkbox' || type === 'radio') {
           value = target.checked ? value : 0;
         }
-        inst.#editFieldValue(key, value);
+        this.#editFieldValue(key, value);
       });
 
       // One listener decides add or delete before anything renders: an update changes elements
       // in place (D-043), so a second listener could see the clicked button turned into another one
-      inst.bindEvent(elem, 'click', '.wa-field-group-btn, .wa-field-group-delete-btn', (e, target) => {
-        if (!inst.#ownsElement(target)) return;
-        e.preventDefault();
+      this.bindEvent(elem, 'click', '.wa-field-group-btn, .wa-field-group-delete-btn', (event, target) => {
+        if (!this.#ownsElement(target)) return;
+        event.preventDefault();
         const key = target.dataset.name;
-        const pos = parseInt(target.dataset.position, 10);
+        const position = parseInt(target.dataset.position, 10);
         if (target.classList.contains('wa-field-group-delete-btn')) {
-          inst.#deleteGroupField(key, pos);
+          this.#deleteGroupField(key, position);
         } else {
-          inst.#addGroupField(key, pos, target.classList.contains('after'));
+          this.#addGroupField(key, position, target.classList.contains('after'));
         }
       });
     };
@@ -929,11 +926,10 @@ export default class Stratox {
    * @return {void}
    */
   #prepareViews() {
-    const inst = this;
     if (Object.keys(this.#creator).length > 0) {
-      Object.entries(this.#creator).forEach(([k, v]) => {
+      Object.values(this.#creator).forEach((item) => {
         // An item passed to a group's setFields renders inside the group only (audit F37)
-        if (!v.inGroup) inst.add(v);
+        if (!item.inGroup) this.add(item);
       });
     }
   }
@@ -944,14 +940,12 @@ export default class Stratox {
    * @return {void}
    */
   #loadBlockStates(field) {
-    let i;
-    const inst = this;
-    if (inst.#blockStates.length > 0) {
-      for (i = 0; i < inst.#blockStates.length; i++) {
-        inst.#blockStates[i].apply(inst, [field, inst.#observer]);
+    if (this.#blockStates.length > 0) {
+      for (let i = 0; i < this.#blockStates.length; i++) {
+        this.#blockStates[i].apply(this, [field, this.#observer]);
       }
     }
-    inst.#blockStates = [];
+    this.#blockStates = [];
   }
 
   /**
@@ -981,16 +975,14 @@ export default class Stratox {
    * @param {boolean} after (before (false) / after (true))
    */
   #addGroupField(key, pos, after) {
-    const inst = this;
-    const nameArr = key.split(',');
+    const names = key.split(',');
     const values = this.#values;
     let position = pos;
 
     if (after) position += 1;
-    this.#modifyValue(values, nameArr, (obj, keyB) => {
-      const newObj = obj;
-      if (!Array.isArray(newObj[keyB])) newObj[keyB] = Object.values(newObj[keyB]);
-      newObj[keyB].splice(position, 0, {});
+    this.#modifyValue(values, names, (parent, lastKey) => {
+      if (!Array.isArray(parent[lastKey])) parent[lastKey] = Object.values(parent[lastKey]);
+      parent[lastKey].splice(position, 0, {});
     });
 
     this.#observer.notify();
@@ -1004,13 +996,12 @@ export default class Stratox {
    * @return {object}
    */
   #deleteGroupField(key, pos) {
-    const nameArr = key.split(',');
+    const names = key.split(',');
     const values = this.#values;
 
-    this.#modifyValue(values, nameArr, (obj, keyB) => {
-      const newObj = obj;
-      if (newObj[keyB].length > 1) {
-        newObj[keyB].splice(pos, 1);
+    this.#modifyValue(values, names, (parent, lastKey) => {
+      if (parent[lastKey].length > 1) {
+        parent[lastKey].splice(pos, 1);
       }
     });
 
@@ -1025,10 +1016,9 @@ export default class Stratox {
    * @return {object}
    */
   #editFieldValue(key, value) {
-    const nameArr = Array.isArray(key) ? key : key.split(',');
-    this.#modifyValue(this.#values, nameArr, (obj, keyB) => {
-      const newObj = obj;
-      newObj[keyB] = value;
+    const names = Array.isArray(key) ? key : key.split(',');
+    this.#modifyValue(this.#values, names, (parent, lastKey) => {
+      parent[lastKey] = value;
     });
     return this.#values;
   }
@@ -1039,17 +1029,16 @@ export default class Stratox {
    * @return {void}
    */
   #insertHtml() {
-    const inst = this;
-    if (this.#isPropagationProtected() === false || !inst.#recentlyInserted) {
-      inst.#recentlyInserted = true;
-      inst.#html(inst.#response);
+    if (this.#isPropagationProtected() === false || !this.#recentlyInserted) {
+      this.#recentlyInserted = true;
+      this.#html(this.#response);
     } else {
       // DOM Propagation protection
       // Will be triggered if same DOM el is trigger consequently
-      if (inst.#insertTimer !== undefined) clearTimeout(inst.#insertTimer);
-      inst.#insertTimer = setTimeout(() => {
-        inst.#recentlyInserted = false;
-        inst.#html(inst.#response);
+      if (this.#insertTimer !== undefined) clearTimeout(this.#insertTimer);
+      this.#insertTimer = setTimeout(() => {
+        this.#recentlyInserted = false;
+        this.#html(this.#response);
       }, 0);
     }
   }
@@ -1141,9 +1130,9 @@ export default class Stratox {
    * @return {StratoxItem}
    */
   #initItemView(key, obj) {
-    const inst = StratoxItem.view(key, obj);
-    inst.setContainer(this.#container);
-    return inst;
+    const item = StratoxItem.view(key, obj);
+    item.setContainer(this.#container);
+    return item;
   }
 
   /**

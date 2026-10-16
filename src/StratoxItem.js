@@ -43,11 +43,11 @@ export default class StratoxItem {
    * @return {self}
    */
   static form(name, data) {
-    const inst = new StratoxItem(name);
-    inst.compType = 'form';
-    inst.setType('text');
-    inst.setName(name);
-    return inst.merge(data);
+    const item = new StratoxItem(name);
+    item.compType = 'form';
+    item.setType('text');
+    item.setName(name);
+    return item.merge(data);
   }
 
   /**
@@ -59,11 +59,11 @@ export default class StratoxItem {
   static view(key, data) {
     if (typeof data !== 'object' || data === null) throw new Error('Argumnent 2 (view object data): In StratoxItem.view is required and should be an object');
     const newKey = StratoxItem.getViewName(key);
-    const inst = new StratoxItem(newKey);
-    inst.compType = 'view';
-    inst.setData(data);
-    inst.setName(newKey);
-    return inst;
+    const item = new StratoxItem(newKey);
+    item.compType = 'view';
+    item.setData(data);
+    item.setName(newKey);
+    return item;
   }
 
   /**
@@ -73,8 +73,8 @@ export default class StratoxItem {
    * @return {object}
    */
   static fromData(type, data) {
-    const inst = new StratoxItem(type);
-    return inst.merge(data);
+    const item = new StratoxItem(type);
+    return item.merge(data);
   }
 
   /**
@@ -196,17 +196,17 @@ export default class StratoxItem {
     // Check first, so a rejected call leaves hasFields as it was (audit F24)
     if (!StratoxItem.#isObject(obj)) throw new Error('Argumnent 1: Is not a object');
     this.hasFields = true;
-    const newObj = {};
+    const fields = {};
     Object.entries(obj).forEach(([key, value]) => {
       if (value instanceof StratoxItem) {
         const item = value;
         item.inGroup = true;
-        newObj[item.getName()] = item.get();
+        fields[item.getName()] = item.get();
       } else {
-        newObj[key] = value;
+        fields[key] = value;
       }
     });
-    this.fields = newObj;
+    this.fields = fields;
     return this;
   }
 
@@ -304,9 +304,9 @@ export default class StratoxItem {
    * @return {object}
    */
   get() {
-    const newObj = this.getObj();
-    Object.assign(newObj, this.data);
-    return newObj;
+    const itemObject = this.getObj();
+    Object.assign(itemObject, this.data);
+    return itemObject;
   }
 
   /**

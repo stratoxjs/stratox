@@ -12,7 +12,7 @@ const URL_ATTRIBUTE = /\b(?:href|src|action|formaction|xlink:href)\s*=\s*["']?$/
 // URL schemes that run script
 const SCRIPT_URL = /^(?:javascript|vbscript):/i;
 
-const ENTITIES = {
+const ENTITIES: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
   '>': '&gt;',
@@ -24,42 +24,38 @@ const ENTITIES = {
  * Markup that is inserted as it is: the result of html`...`, raw(), partials and blocks
  */
 export class SafeHtml {
-  #markup;
+  #markup: string;
 
-  constructor(markup) {
+  constructor(markup: unknown) {
     this.#markup = String(markup);
   }
 
-  toString() {
+  toString(): string {
     return this.#markup;
   }
 }
 
 /**
  * Escape a value for HTML text or a quoted attribute: & < > " '
- * @param  {mixed} value
- * @return {string}
+ * @param  value  Converted with String()
  */
-export function escape(value) {
+export function escape(value: unknown): string {
   return String(value).replace(/[&<>"']/g, (character) => ENTITIES[character]);
 }
 
 /**
  * Mark trusted markup, so it is inserted without escaping. The one opt-out: search for raw( to find them all.
- * @param  {mixed} markup
- * @return {SafeHtml}
+ * @param  markup  Converted with String(); null and undefined give empty markup
  */
-export function raw(markup) {
+export function raw(markup: unknown): SafeHtml {
   return (markup instanceof SafeHtml) ? markup : new SafeHtml(markup ?? '');
 }
 
 /**
  * Turn an interpolated value into HTML: markup as it is, lists joined, nothing for null, undefined
  * and false, and everything else escaped.
- * @param  {mixed} value
- * @return {string}
  */
-function toHtml(value) {
+function toHtml(value: unknown): string {
   if (value === null || value === undefined || value === false) return '';
   if (value instanceof SafeHtml) return value.toString();
   if (Array.isArray(value)) return value.map(toHtml).join('');
@@ -69,10 +65,8 @@ function toHtml(value) {
 /**
  * Does this text, put into a URL attribute, run script? Browsers ignore whitespace and control
  * characters in the scheme, so they are ignored here too.
- * @param  {string} text
- * @return {boolean}
  */
-function isScriptUrl(text) {
+function isScriptUrl(text: string): boolean {
   // eslint-disable-next-line no-control-regex
   return SCRIPT_URL.test(text.replace(/[\u0000- ]/g, ''));
 }
@@ -81,11 +75,10 @@ function isScriptUrl(text) {
  * The tagged template for component markup: html`<h2>${props.title}</h2>`
  * Every value is escaped, except SafeHtml (html results, raw(), partials, blocks). A javascript: or
  * vbscript: URL in href, src, action, formaction or xlink:href gets the prefix "unsafe:" (D-030, X-3).
- * @param  {string[]} strings
- * @param  {...mixed} values
- * @return {SafeHtml}
+ * @param  strings  The template's text parts
+ * @param  values   The interpolated values
  */
-export function html(strings, ...values) {
+export function html(strings: readonly string[], ...values: unknown[]): SafeHtml {
   let markup = strings[0];
   values.forEach((value, index) => {
     let text = toHtml(value);

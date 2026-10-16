@@ -11,9 +11,10 @@ import { addHandler } from './StratoxHandlers.js';
 import {
   html, raw, escape, SafeHtml,
 } from './StratoxHtml.js';
-import type StratoxApp from './StratoxApp.js';
 import type { AppConfigs, Component } from './StratoxApp.js';
 import type StratoxContainer from './StratoxContainer.js';
+import type Stratox from './Stratox.js';
+import type { EventCallback } from './Stratox.js';
 
 /**
  * A field definition: what form() and setFields() take, and what a StratoxItem gives with get().
@@ -46,19 +47,6 @@ export interface FieldDefinition {
   [key: string]: unknown;
 }
 
-/** What the builder uses of its view, a Stratox instance */
-interface BuilderView {
-  getApp(): StratoxApp;
-  getConfig<K extends string>(key: K): AppConfigs[K];
-  getField(name: string, type: string, data?: object): StratoxItem;
-  update(key?: string | object, data?: object): void;
-  updateAll(fn: (data: Record<string, unknown>, item: StratoxItem) => void, update?: boolean): unknown;
-}
-
-/** A bind() callback (D-044); `this` is the view */
-export type BindCallback = (
-  this: BuilderView, props: Record<string, unknown>, view: BuilderView, item: StratoxItem, event: Event,
-) => void;
 
 // The icons of a group's add and delete buttons
 const ADD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M16 2 L16 30 M2 16 L30 16" /></svg>';
@@ -131,7 +119,7 @@ export default class StratoxBuilder {
 
   containerInst: StratoxContainer;
 
-  view: BuilderView;
+  view: Stratox;
 
   #values: Record<string, unknown> = {};
 
@@ -145,7 +133,7 @@ export default class StratoxBuilder {
     json: Record<string, FieldDefinition>,
     key: string,
     settings: Partial<AppConfigs>,
-    view: BuilderView,
+    view: Stratox,
     container: StratoxContainer,
   ) {
     this.json = json;
@@ -366,7 +354,7 @@ export default class StratoxBuilder {
    * @param  data The field data e.g. label, attributes
    * @return The field's item; it renders as the view's HTML
    */
-  getField(name: string, type: string, data?: object): StratoxItem {
+  getField(name: string, type: string, data?: Record<string, unknown>): StratoxItem {
     return this.view.getField(name, type, data);
   }
 
@@ -516,7 +504,8 @@ export default class StratoxBuilder {
           // update(data): a second argument is passed on too, and Stratox ignores it
           (this.view.update as (...args: unknown[]) => void)(ownName, ...updArgs);
         } else {
-          this.view.update(...updArgs);
+          // update(key, data): the first argument is not an object here
+          (this.view.update as (...args: unknown[]) => void)(...updArgs);
         }
       },
       view: this.view,
@@ -645,7 +634,7 @@ export default class StratoxBuilder {
    * @param  update  false: do not render again; a view name: that view's data
    * @return the inline call
    */
-  bind(fn: BindCallback, update?: boolean | string): string {
+  bind(fn: EventCallback, update?: boolean | string): string {
     const { view } = this;
     const viewName = (typeof update === 'string') ? StratoxItem.getViewName(update) : this.name;
 

@@ -1,10 +1,6 @@
 import StratoxContainer from './StratoxContainer.js';
-
-/** What an item uses of its view (the container's "view", a Stratox instance) */
-interface ItemView {
-  execute(): string;
-  update(key?: string | number | object, data?: object): void;
-}
+import type Stratox from './Stratox.js';
+import type { UpdateCallback } from './Stratox.js';
 
 /** An item as plain data, from get() and getObj(); get() adds the keys of `data` */
 export interface ItemObject {
@@ -312,7 +308,7 @@ export default class StratoxItem {
    * Needs a container: setContainer()
    */
   toString(): string {
-    return this.#container!.get<ItemView>('view').execute();
+    return this.#container!.get<Stratox>('view').execute();
   }
 
   /**
@@ -320,15 +316,16 @@ export default class StratoxItem {
    * @param  key   Component name/key; leave out for this item, or give the data here
    * @param  data  Component data, or a function; see Stratox update()
    */
-  update(key?: string | object, data?: object): void {
+  update(key?: string | Record<string, unknown>, data?: Record<string, unknown> | UpdateCallback): void {
     if (this.#container) {
-      let newKey: string | number | object | undefined = key;
+      let newKey: string | number | Record<string, unknown> | undefined = key;
       let newData = data;
       if (key !== undefined && typeof key !== 'string') {
         newKey = this.getName();
         newData = key;
       }
-      this.#container.get<ItemView>('view').update(newKey, newData);
+      // An object key was moved to newData above
+      this.#container.get<Stratox>('view').update(newKey as string | number | undefined, newData);
     }
   }
 }

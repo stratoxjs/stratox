@@ -34,7 +34,7 @@ export interface AppConfigs {
 }
 
 /** A registered component. Its arguments are described where Stratox calls it. */
-type Component = (...args: never[]) => unknown;
+export type Component = (...args: never[]) => unknown;
 
 /**
  * The configs a new app starts with

@@ -11,6 +11,54 @@ import { addHandler } from './StratoxHandlers.js';
 import {
   html, raw, escape, SafeHtml,
 } from './StratoxHtml.js';
+import type StratoxApp from './StratoxApp.js';
+import type { AppConfigs, Component } from './StratoxApp.js';
+import type StratoxContainer from './StratoxContainer.js';
+
+/**
+ * A field definition: what form() and setFields() take, and what a StratoxItem gives with get().
+ * Any other key is kept, so a custom template can read it from `data`.
+ */
+export interface FieldDefinition {
+  /** A registered component or a field method of the form handler; a StratoxItem's default is "text" */
+  type?: string;
+  /** Replaces the key as the field name */
+  name?: string;
+  label?: string | number;
+  description?: string | number;
+  value?: unknown;
+  /** Input attributes */
+  attr?: Record<string, unknown>;
+  /** Container attributes */
+  conAttr?: Record<string, unknown>;
+  /** { value: title } for select, radio and checkbox */
+  items?: Record<string, unknown>;
+  /** The child fields of a group */
+  fields?: Record<string, FieldDefinition>;
+  /** nestedNames and controls for a group; free for custom templates */
+  config?: Record<string, unknown>;
+  hasFields?: boolean;
+  /** Props for a component used as a field */
+  data?: Record<string, unknown>;
+  /** Drives the required "*": length[0] > 0 or hasLength[1] > 0 */
+  validate?: Record<string, unknown[]>;
+  isLoading?: boolean;
+  [key: string]: unknown;
+}
+
+/** What the builder uses of its view, a Stratox instance */
+interface BuilderView {
+  getApp(): StratoxApp;
+  getConfig<K extends string>(key: K): AppConfigs[K];
+  getField(name: string, type: string, data?: object): StratoxItem;
+  update(key?: string | object, data?: object): void;
+  updateAll(fn: (data: Record<string, unknown>, item: StratoxItem) => void, update?: boolean): unknown;
+}
+
+/** A bind() callback (D-044); `this` is the view */
+export type BindCallback = (
+  this: BuilderView, props: Record<string, unknown>, view: BuilderView, item: StratoxItem, event: Event,
+) => void;
 
 // The icons of a group's add and delete buttons
 const ADD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="12" height="12" fill="none" stroke="currentcolor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="M16 2 L16 30 M2 16 L30 16" /></svg>';
@@ -18,7 +66,7 @@ const DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 
 // The form markup's layout classes, used unless the app's "classes" config sets one (D-046).
 // Classes the code depends on are written next to these, not here.
-const DEFAULT_CLASSES = {
+const DEFAULT_CLASSES: Record<string, string> = {
   field: 'mb-15',
   fieldWidth: 'w-full',
   message: 'message hide',
@@ -34,63 +82,72 @@ const DEFAULT_CLASSES = {
   delete: 'inline-block pad right-0 top-0 absolute z-10',
 };
 
-const DEFAULT_ICONS = {
+const DEFAULT_ICONS: Record<string, string> = {
   add: ADD_ICON,
   delete: DELETE_ICON,
 };
 
 export default class StratoxBuilder {
-  json;
+  // Field types are methods found by name, and withField() copies any definition key onto the builder
+  [key: string]: unknown;
 
-  value = '';
+  json: Record<string, FieldDefinition>;
+
+  value: unknown = '';
 
   label = '';
 
   description = '';
 
-  values = null;
+  values: Record<string, unknown> | null = null;
 
   name = '';
 
   nameJoin = '';
 
-  nameSplit = [];
+  nameSplit: string[] = [];
 
   index = 0;
 
-  key;
+  key: string;
 
-  fields = {};
+  fields: Record<string, FieldDefinition> = {};
 
-  attr = {};
+  attr: Record<string, unknown> = {};
 
-  conAttr = {};
+  conAttr: Record<string, unknown> = {};
 
-  formMarker = null; // Set for a form without a root element; container() writes it as data-stratox (audit F42)
+  formMarker: string | null = null; // Set for a form without a root element; container() writes it as data-stratox (audit F42)
 
   hasFields = true;
 
-  config = {};
+  config: Record<string, unknown> = {};
 
-  configList = {};
+  configList: Record<string, unknown> = {};
 
-  settings = {};
+  settings: Partial<AppConfigs> = {};
 
-  data = {};
+  data: FieldDefinition = {};
 
-  containerInst;
+  containerInst: StratoxContainer;
 
-  view;
+  view: BuilderView;
 
-  #values = {};
+  #values: Record<string, unknown> = {};
 
-  #helper;
+  #helper: unknown;
 
   #hasGroupEvents = false;
 
-  #styles = {};
+  #styles: Record<string, string> = {};
 
-  constructor(json, key, settings, view, container) {
+  constructor(
+    json: Record<string, FieldDefinition>,
+    key: string,
+    settings: Partial<AppConfigs>,
+    view: BuilderView,
+    container: StratoxContainer,
+  ) {
     this.json = json;
     this.key = key;
     this.settings = settings;
@@ -100,55 +157,47 @@ export default class StratoxBuilder {
 
   /**
    * The class for a part of the form markup: the app's "classes" config, or the default (D-046)
-   * @param  {string} key  e.g. "field", "message", "groupRow"
-   * @return {string}
+   * @param  key  e.g. "field", "message", "groupRow"
    */
-  getClass(key) {
+  getClass(key: string): string {
     return this.settings?.classes?.[key] ?? DEFAULT_CLASSES[key] ?? '';
   }
 
   /**
    * The markup of a group button icon: the app's "icons" config, or the default (D-046)
-   * @param  {string} key  "add" or "delete"
-   * @return {string}
+   * @param  key  "add" or "delete"
    */
-  #icon(key) {
+  #icon(key: string): string {
     return this.settings?.icons?.[key] ?? DEFAULT_ICONS[key];
   }
 
   /**
    * A class attribute value: the given classes joined, empty ones left out, escaped
-   * @param  {...string} classes
-   * @return {string}
    */
-  classList(...classes) {
+  classList(...classes: unknown[]): string {
     return this.escapeHtml(classes.filter((name) => typeof name === 'string' && name !== '').join(' '));
   }
 
   /**
    * Get a component registered in the view's app (D-042)
-   * @param  {string} key
-   * @return {callable|false}
    */
-  getComponent(key) {
+  getComponent(key: string): Component | false {
     return this.view?.getApp().getComponent(key) ?? false;
   }
 
   /**
    * Check if component exists
-   * @param  {string}  key
-   * @return {Boolean}
+   * @return true for a field method, the component for a component, otherwise false
    */
-  hasComponent(key) {
+  hasComponent(key: string): boolean | Component {
     return ((typeof this[key] === 'function') || this.getComponent(key));
   }
 
   /**
    * Will help you create default field attributes that can be overwritable
-   * @param  {object} defArgs add defaults
-   * @return {string}
+   * @param  defArgs add defaults
    */
-  getAttr(defArgs) {
+  getAttr(defArgs?: Record<string, unknown>): string {
     let args = defArgs;
     if (typeof args !== 'object') args = {};
     const objFor = Object.assign(args, this.attr);
@@ -157,10 +206,9 @@ export default class StratoxBuilder {
 
   /**
    * Will help you create default field attributes that can be overwritable
-   * @param  {object} defArgs add defaults
-   * @return {string}
+   * @param  attrObj  The attributes
    */
-  getAttrStr(attrObj) {
+  getAttrStr(attrObj: Record<string, unknown>): string {
     // Escaped, so a quote in a value cannot end the attribute (audit F11).
     // false, null and undefined leave the attribute out; true writes it bare, e.g. disabled (audit F34)
     return Object.entries(attrObj)
@@ -172,10 +220,8 @@ export default class StratoxBuilder {
   /**
    * Escape a value for an HTML attribute or text: & " < >
    * Used for form values and attributes; custom templates can use it too.
-   * @param  {mixed} value
-   * @return {string}
    */
-  escapeHtml(value) {
+  escapeHtml(value: unknown): string {
     return String(value)
       .replace(/&/g, '&amp;')
       .replace(/"/g, '&quot;')
@@ -185,12 +231,12 @@ export default class StratoxBuilder {
 
   /**
    * This will make it posible for you to build manual forms in your views
-   * @param  {string} fieldName
-   * @param  {object} args
-   * @return {static}
+   * @param  args  The field definition
+   * @return A new builder of the same class
    */
-  withField(fieldName, args) {
-    const clone = new this.constructor();
+  withField(fieldName: string, args?: Record<string, unknown>): this {
+    // The class of this builder, called without arguments
+    const clone = new (this.constructor as new () => this)();
     // The field renders in this view, so it finds the components of the view's app (D-042)
     clone.view = this.view;
     const item = StratoxItem.form(fieldName, args);
@@ -201,29 +247,25 @@ export default class StratoxBuilder {
   /**
    * Set form values
    * All sets except for value should be a new instance to keep immutability
-   * @param object Global values field name (example: {name: "About us", permlink: "about-us"})
+   * @param values Global values field name (example: {name: "About us", permlink: "about-us"})
    */
-  setValues(values) {
+  setValues(values: Record<string, unknown>): this {
     this.#values = values;
     return this;
   }
 
   /**
    * Is item iterable?
-   * @param  array  item array?
-   * @return bool
    */
-  isIterable(item) {
+  isIterable(item: unknown): boolean {
     if (item === null || item === undefined) return false;
-    return (typeof item[Symbol.iterator] === 'function');
+    return (typeof (item as Record<symbol, unknown>)[Symbol.iterator] === 'function');
   }
 
   /**
    * Can be used to check if a item in fields "items" is checked/slected
-   * @param  {mixed}  value
-   * @return {Boolean}
    */
-  isChecked(value) {
+  isChecked(value: unknown): boolean {
     // Item keys are always strings, so values are compared as text: 1 checks the item "1" (audit F33)
     if (Array.isArray(this.value)) {
       return this.value.map(String).includes(String(value));
@@ -233,34 +275,32 @@ export default class StratoxBuilder {
 
   /**
    * Get a unique field ID you could use if you want for whatever (e.g. element ID)
-   * @return {string}
    */
-  getFieldID() {
+  getFieldID(): string {
     return `wa-fi-${this.key}-${this.index}`;
   }
 
   /**
    * Check if has grouped events
-   * @return {Boolean}
    */
-  hasGroupEvents() {
+  hasGroupEvents(): boolean {
     return this.#hasGroupEvents;
   }
 
   /**
    * Check if view has extended field views
-   * @return {Boolean}
    */
-  hasExtendedField() {
+  hasExtendedField(): boolean {
     return (typeof this.data.fields === 'object' && this.hasFields === false);
   }
 
   /**
    * Used to create group fields
-   * @param  {Function} callback   Gets the HTML of each row and its [index, value] entry
-   * @return {string}
+   * @param  callback   Gets the HTML of each row and its [index, value] entry
+   * @param  builder    Not used
    */
-  groupFactory(callback, builder) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  groupFactory(callback: (rowHtml: string, entry: [string, unknown]) => string | void, builder?: unknown): string {
     this.#hasGroupEvents = true;
 
     // Rendering a row's fields replaces the builder's field state with theirs (see #loadField()),
@@ -274,7 +314,8 @@ export default class StratoxBuilder {
       this.value = Array('');
     }
 
-    return Object.entries(this.value)
+    // An array now; assigning does not narrow a property typed unknown
+    return Object.entries(this.value as unknown[])
       .map((entry, rowIndex) => {
         // The index counts on over the fields of the rows before this one
         const buttonData = `data-name="${groupName}" data-key="${this.key}" data-index="${this.index}" data-position="${rowIndex}"`;
@@ -292,7 +333,7 @@ export default class StratoxBuilder {
         Object.entries(groupFields).forEach(([key, field]) => {
           // A child's own name replaces its key, but keeps the row path (audit F36)
           const hasOwnName = (typeof field?.name === 'string');
-          const childName = hasOwnName ? field.name : key;
+          const childName = hasOwnName ? field.name! : key;
           const fieldKey = nestedNames ? `${groupName},${rowIndex},${childName}` : childName;
           const definition = (nestedNames && hasOwnName) ? { ...field, name: fieldKey } : field;
           row += this.#html({ [fieldKey]: definition }, true);
@@ -309,9 +350,8 @@ export default class StratoxBuilder {
 
   /**
    * Build and get all form compontent
-   * @return {string}
    */
-  getFields() {
+  getFields(): string {
     let out = '';
     this.groupFactory((rowHtml) => {
       out += rowHtml;
@@ -321,21 +361,19 @@ export default class StratoxBuilder {
 
   /**
    * Get a field
-   * @param  {string} name The field name
-   * @param  {string} type The Expected field type
-   * @param  {object} data The field data e.g. label, attributes
-   * @return {StratoxItem|string}      Get the field html
+   * @param  name The field name
+   * @param  type The Expected field type
+   * @param  data The field data e.g. label, attributes
+   * @return The field's item; it renders as the view's HTML
    */
-  getField(name, type, data) {
+  getField(name: string, type: string, data?: object): StratoxItem {
     return this.view.getField(name, type, data);
   }
 
   /**
    * Get field html code
-   * @param  {object} values can set values here if you want
-   * @return {string}
    */
-  get() {
+  get(): string {
     // Count from 0 on every render, so a field keeps its id and data-index across updates (audit F31)
     this.index = 0;
     return this.#html(this.json);
@@ -343,10 +381,8 @@ export default class StratoxBuilder {
 
   /**
    * Check and get of validate item exists
-   * @param  {string} key
-   * @return {object}
    */
-  getValidateItem(key) {
+  getValidateItem(key: string): unknown[] | false {
     if (this.data && this.data.validate && this.data.validate[key]) {
       return this.data.validate[key];
     }
@@ -355,21 +391,19 @@ export default class StratoxBuilder {
 
   /**
    * Return and validation, if exists else return false (This method will change)
-   * @param  {string} key    validation key
-   * @param  {mixed} argKey compare validation argumnet
-   * @return {string|bool}
+   * @param  key    validation key
+   * @param  argKey compare validation argumnet
    */
-  getValidation(key, argKey) {
+  getValidation(key: string, argKey: number): unknown {
     const validation = this.getValidateItem(key);
     return (validation && validation[argKey] !== undefined) ? validation[argKey] : false;
   }
 
   /**
    * Used mainly to calculate number of custom fields that is grouped
-   * @param  {int} minVal change return min number
-   * @return {int}
+   * @param  minVal change return min number
    */
-  getValueLength(minVal) {
+  getValueLength(minVal?: number): number {
     let length = 0;
     if (this.value && Array.isArray(this.value)) length = this.value.length;
     if (typeof minVal === 'number' && length <= minVal) length = minVal;
@@ -378,11 +412,9 @@ export default class StratoxBuilder {
 
   /**
    * Generate HTML
-   * @param  {object}  fields
-   * @param  {boolean} nested  True for the fields of a group row; the styles are then left to the outer call
-   * @return {string}
+   * @param  nested  True for the fields of a group row; the styles are then left to the outer call
    */
-  #html(fields, nested = false) {
+  #html(fields: Record<string, FieldDefinition>, nested = false): string {
     let build = '';
     if (fields) {
       Object.entries(fields).forEach(([key, data]) => {
@@ -394,6 +426,7 @@ export default class StratoxBuilder {
       const styleEntries = Object.entries(this.#styles);
       if (styleEntries.length && !nested) {
         build += '<style type="text/css">';
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         Object.entries(this.#styles).forEach(([key, value]) => {
           build += value;
         });
@@ -408,11 +441,10 @@ export default class StratoxBuilder {
    * public field state (data, name, value, label, description, attr, conAttr, fields, config,
    * hasFields, nameJoin, nameSplit) always belongs to the current field. Field methods read it
    * through `this`, synchronously: a group's children replace it (see groupFactory()).
-   * @param  {string} key   The field key; data.name replaces it
-   * @param  {object} data  The field definition or StratoxItem
-   * @return {void}
+   * @param  key   The field key; data.name replaces it
+   * @param  data  The field definition or StratoxItem
    */
-  #loadField(key, data) {
+  #loadField(key: string, data: FieldDefinition): void {
     this.data = data;
     this.name = (typeof this.data?.name === 'string') ? this.data.name : key;
     // The setters accept numbers, so numbers render as text too (audit F21)
@@ -436,17 +468,17 @@ export default class StratoxBuilder {
 
   /**
    * Render the current field (see #loadField()) with its component or field method
-   * @return {string}
    */
-  #build() {
-    const fn = this.getComponent(this.data.type);
+  #build(): string {
+    // A definition without a type looks up "undefined", finds nothing and logs the error below
+    const fn = this.getComponent(this.data.type!);
     let out;
-    if ((typeof this[this.data.type] === 'function') || fn) {
+    if ((typeof this[this.data.type!] === 'function') || fn) {
       const helper = this.#getHelper();
       if (typeof fn === 'function') {
-        out = this.#componentMarkup(fn.call(this.view, this.#componentArgs(helper)));
+        out = this.#componentMarkup((fn as (args: object) => unknown).call(this.view, this.#componentArgs(helper)));
       } else {
-        out = this.#getField(this.data.type);
+        out = this.#getField(this.data.type!);
       }
       this.index++;
       return (out || '');
@@ -458,10 +490,8 @@ export default class StratoxBuilder {
 
   /**
    * A string as it is, a number as text, anything else as an empty string
-   * @param  {mixed} value
-   * @return {string}
    */
-  #textOrEmpty(value) {
+  #textOrEmpty(value: unknown): string {
     if (typeof value === 'string') return value;
     if (typeof value === 'number') return String(value);
     return '';
@@ -469,10 +499,9 @@ export default class StratoxBuilder {
 
   /**
    * The one argument every component gets (V-3, D-041). The source is never read (audit F4).
-   * @param  {mixed} helper  The helper handler's result
-   * @return {object}
+   * @param  helper  The helper handler's result
    */
-  #componentArgs(helper) {
+  #componentArgs(helper: unknown) {
     // Read now: when update() is called later, the builder holds another field (audit F44)
     const ownName = this.name;
     return {
@@ -482,9 +511,10 @@ export default class StratoxBuilder {
       services: this.containerInst,
       helper,
       context: this,
-      update: (...updArgs) => {
+      update: (...updArgs: [keyOrData?: string | object, data?: object]) => {
         if (typeof updArgs[0] === 'object') {
-          this.view.update(ownName, ...updArgs);
+          // update(data): a second argument is passed on too, and Stratox ignores it
+          (this.view.update as (...args: unknown[]) => void)(ownName, ...updArgs);
         } else {
           this.view.update(...updArgs);
         }
@@ -499,10 +529,8 @@ export default class StratoxBuilder {
   /**
    * What a component returned, as HTML. Markup must come from html`...` or raw(); a plain string
    * is text, so it is escaped (D-030). Nothing, null and false give nothing.
-   * @param  {mixed} output
-   * @return {string}
    */
-  #componentMarkup(output) {
+  #componentMarkup(output: unknown): string {
     if (output instanceof SafeHtml) return output.toString();
     if (!output) return '';
     return escape(output);
@@ -510,19 +538,16 @@ export default class StratoxBuilder {
 
   /**
    * Get Field
-   * @param  {string} fieldType
-   * @return {string}
    */
-  #getField(fieldType) {
+  #getField(fieldType: string): string {
     const helper = this.#getHelper();
-    return this[fieldType](helper);
+    return (this[fieldType] as (helper: unknown) => string)(helper);
   }
 
   /**
    * Get helper
-   * @return {mixed}
    */
-  #getHelper() {
+  #getHelper(): unknown {
     if (!this.#helper) {
       this.#helper = this.view.getConfig('handlers').helper;
       if (typeof this.#helper === 'function') this.#helper = this.#helper(this);
@@ -532,21 +557,20 @@ export default class StratoxBuilder {
 
   /**
    * Will pad empty field values win en empty string value
-   * @return {object}
    */
-  #padFieldValues() {
+  #padFieldValues(): Record<string, unknown> {
     if (this.values) this.#values = this.values;
     const { nameSplit } = this;
     const lastIndex = (nameSplit.length - 1);
     const last = nameSplit[lastIndex];
-    let key;
+    let key: string;
     let valueObj = this.#values;
 
     if (!valueObj) valueObj = {};
 
     for (let i = 0; i < lastIndex; i++) {
       key = nameSplit[i];
-      if (valueObj[key] !== undefined) valueObj = valueObj[key];
+      if (valueObj[key] !== undefined) valueObj = valueObj[key] as Record<string, unknown>;
     }
 
     if (valueObj[last] !== undefined) {
@@ -568,15 +592,15 @@ export default class StratoxBuilder {
 
   /**
    * Build fiels names
-   * @return {void}
    */
-  #buildFieldNames() {
+  #buildFieldNames(): void {
     this.nameJoin = this.name;
     const nameSplit = this.name.split(',');
     let newName = '';
     this.nameSplit = this.name.split(',');
     if (nameSplit.length > 1) {
-      newName = nameSplit.shift();
+      // There are at least two parts here
+      newName = nameSplit.shift()!;
       for (let i = 0; i < nameSplit.length; i++) {
         newName += `[${nameSplit[i]}]`;
       }
@@ -586,51 +610,49 @@ export default class StratoxBuilder {
 
   /**
    * Set default data/props values
-   * @param {object} defaultArg
    */
-  setDefault(defaultArg) {
+  setDefault(defaultArg: Record<string, unknown>): void {
     // typeof null is "object", so null needs its own check (audit F38)
     if (typeof defaultArg !== 'object' || defaultArg === null) {
       throw new Error('The first argument of the Stratox builder "setDefault" must be an object!');
     }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     Object.entries(defaultArg).forEach(([key, row]) => {
-      if (!(key in this.data.data)) {
-        this.data.data[key] = defaultArg[key];
+      if (!(key in this.data.data!)) {
+        this.data.data![key] = defaultArg[key];
       }
     });
   }
 
   /**
    * Check if loading
-   * @return {Boolean}
    */
-  isLoading() {
+  isLoading(): boolean {
     return (this.data?.isLoading === true);
   }
 
   /**
    * Set loading to true or false
-   * @param {Boolean} bool
    */
-  setLoading(bool) {
+  setLoading(bool: boolean): void {
     this.data.isLoading = bool;
   }
 
   /**
    * Bind an event to the component or field being rendered, for an inline attribute:
    * onclick="${context.bind(fn)}". The callback is the same as view.bind()'s (D-044).
-   * @param  {Function} fn      (props, view, item, event), this is the view
-   * @param  {boolean|string} update  false: do not render again; a view name: that view's data
-   * @return {string} the inline call
+   * @param  fn      (props, view, item, event), this is the view
+   * @param  update  false: do not render again; a view name: that view's data
+   * @return the inline call
    */
-  bind(fn, update) {
+  bind(fn: BindCallback, update?: boolean | string): string {
     const { view } = this;
     const viewName = (typeof update === 'string') ? StratoxItem.getViewName(update) : this.name;
 
     // Registered with the view, so it is replaced on the view's next render (audit F10)
     return addHandler(view, (event) => {
       event.preventDefault();
-      const call = (data, item) => fn.apply(view, [data, view, item, event]);
+      const call = (data: Record<string, unknown>, item: StratoxItem) => fn.apply(view, [data, view, item, event]);
       if (update === false) {
         view.updateAll((data, item) => {
           if (item?.getName?.() === viewName) call(data, item);
@@ -643,11 +665,10 @@ export default class StratoxBuilder {
 
   /**
    * A light weight css component builder
-   * @param  {object} cssStyles
-   * @param  {string} key Add a identifier so that it can trigger on duplicate component names
-   * @return {void}
+   * @param  cssStyles  { selector: { property: value } }; camelCase properties become kebab-case
+   * @param  key Add a identifier so that it can trigger on duplicate component names
    */
-  addStyles(cssStyles, key) {
+  addStyles(cssStyles: Record<string, Record<string, unknown>>, key?: string): void {
     if (!cssStyles || typeof cssStyles !== 'object') {
       throw new Error('Argument 1 in styles needs to be a non-null object!');
     }
@@ -669,10 +690,9 @@ export default class StratoxBuilder {
 
   /**
    * Clear added styles from view
-   * @param  {string} key Add a identifier so that it can trigger on duplicate component names
-   * @return {void}
+   * @param  key Add a identifier so that it can trigger on duplicate component names
    */
-  clearStyles(key) {
+  clearStyles(key?: string): void {
     const styleId = this.#styleId(key);
 
     if (this.#styles?.[styleId]) {
@@ -683,10 +703,9 @@ export default class StratoxBuilder {
   /**
    * The id of a component's styles. It comes from the component type, not the field name:
    * in a group the name holds the row path, so every row would add the styles again (audit F18).
-   * @param  {string} key  Optional identifier from addStyles or clearStyles
-   * @return {string}
+   * @param  key  Optional identifier from addStyles or clearStyles
    */
-  #styleId(key) {
+  #styleId(key?: string): string {
     const styledKey = key ? `${key}-` : '';
     const component = String(this.data?.type ?? this.name);
     return `styled-${styledKey}${component.split('#', 1)[0].toLowerCase()}-component`;
@@ -694,10 +713,8 @@ export default class StratoxBuilder {
 
   /**
    * Camel case to kebab case helper function
-   * @param  {string} str
-   * @return {string}
    */
-  #camelToKebabCase(str) {
+  #camelToKebabCase(str: string): string {
     return str.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`);
   }
 }

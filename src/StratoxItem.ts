@@ -1,27 +1,49 @@
 import StratoxContainer from './StratoxContainer.js';
 
+/** What an item uses of its view (the container's "view", a Stratox instance) */
+interface ItemView {
+  execute(): string;
+  update(key?: string | number | object, data?: object): void;
+}
+
+/** An item as plain data, from get() and getObj(); get() adds the keys of `data` */
+export interface ItemObject {
+  type: string | number;
+  label: string | number;
+  description: string | number;
+  name: string | number;
+  attr: Record<string, unknown>;
+  config: Record<string, unknown>;
+  fields: Record<string, unknown>;
+  items: Record<string, unknown>;
+  data: Record<string, unknown>;
+  hasFields: boolean;
+  value: string | number;
+  [key: string]: unknown;
+}
+
 export default class StratoxItem {
   compType = '';
 
-  #container;
+  #container: StratoxContainer | undefined;
 
-  type = '';
+  type: string | number = '';
 
-  label = '';
+  label: string | number = '';
 
-  description = '';
+  description: string | number = '';
 
-  name = '';
+  name: string | number = '';
 
-  attr = {};
+  attr: Record<string, unknown> = {};
 
-  config = {};
+  config: Record<string, unknown> = {};
 
-  fields = {};
+  fields: Record<string, unknown> = {};
 
-  items = {};
+  items: Record<string, unknown> = {};
 
-  value = '';
+  value: string | number = '';
 
   hasFields = false;
 
@@ -29,20 +51,18 @@ export default class StratoxItem {
 
   inGroup = false; // Set by setFields: the item renders inside a group, not on its own (audit F37)
 
-  data = {}; // Merge all values to data
+  data: Record<string, unknown> = {}; // Merge all values to data
 
-  constructor(type) {
+  constructor(type: string | number) {
     if (typeof type !== 'string' && typeof type !== 'number') throw new Error(`Argumnent 1: The type/key component name should be a string value and not (${typeof type}).`);
     this.type = type;
   }
 
   /**
    * Start creating a form item
-   * @param  {string} name
-   * @param  {object} data
-   * @return {self}
+   * @param  data  Merged into the item
    */
-  static form(name, data) {
+  static form(name: string | number, data?: Record<string, unknown>): StratoxItem {
     const item = new StratoxItem(name);
     item.compType = 'form';
     item.setType('text');
@@ -52,11 +72,10 @@ export default class StratoxItem {
 
   /**
    * Start creating a view item
-   * @param  {string} key
-   * @param  {object} data
-   * @return {self}
+   * @param  key   The view name; "#defualt" is added when it has no "#"
+   * @param  data  The view's data
    */
-  static view(key, data) {
+  static view(key: string | number, data: Record<string, unknown>): StratoxItem {
     if (typeof data !== 'object' || data === null) throw new Error('Argumnent 2 (view object data): In StratoxItem.view is required and should be an object');
     const newKey = StratoxItem.getViewName(key);
     const item = new StratoxItem(newKey);
@@ -68,21 +87,17 @@ export default class StratoxItem {
 
   /**
    * Get form data
-   * @param  {string|number} type
-   * @param  {object} data
-   * @return {object}
+   * @param  data  Merged into the item
    */
-  static fromData(type, data) {
+  static fromData(type: string | number, data?: Record<string, unknown>): StratoxItem {
     const item = new StratoxItem(type);
     return item.merge(data);
   }
 
   /**
    * Every view name should be created with this
-   * @param  {string} name
-   * @return {string}
    */
-  static getViewName(name) {
+  static getViewName(name: string | number): string {
     // A numeric key is allowed, like in the constructor (audit F26)
     let newName = String(name);
     if (newName.indexOf('#') < 0) {
@@ -91,48 +106,43 @@ export default class StratoxItem {
     return newName;
   }
 
-  setLoading(bool) {
+  setLoading(bool: boolean): void {
     this.isLoading = bool;
   }
 
   /**
    * Get container
-   * @param {StratoxContainer} container
    */
-  setContainer(container) {
+  setContainer(container: StratoxContainer): void {
     if (!(container instanceof StratoxContainer)) throw new Error('Must be an intsance of StratoxContainer');
     this.#container = container;
   }
 
   /**
    * Get field type
-   * @return {string}
    */
-  getType() {
+  getType(): string | number {
     return this.type;
   }
 
   /**
    * Get field name
-   * @return {string}
    */
-  getName() {
+  getName(): string | number {
     return this.name;
   }
 
   /**
    * Get component type (view or form)
-   * @return {string}
    */
-  getCompType() {
+  getCompType(): string {
     return this.compType;
   }
 
   /**
    * Set field label
-   * @param {string} str
    */
-  setLabel(str) {
+  setLabel(str: string | number): this {
     if (typeof str !== 'string' && typeof str !== 'number') throw new Error('Argumnent 1: Is not a string or number');
     this.label = str;
     return this;
@@ -140,9 +150,8 @@ export default class StratoxItem {
 
   /**
    * Set field descriptiom
-   * @param {string} str
    */
-  setDescription(str) {
+  setDescription(str: string | number): this {
     if (typeof str !== 'string' && typeof str !== 'number') throw new Error('Argumnent 1: Is not a string or number');
     this.description = str;
     return this;
@@ -150,9 +159,8 @@ export default class StratoxItem {
 
   /**
    * Set field type
-   * @param {string} str
    */
-  setType(str) {
+  setType(str: string | number): this {
     if (typeof str !== 'string' && typeof str !== 'number') throw new Error('Argumnent 1: Is not a string or number');
     this.type = str;
     return this;
@@ -160,9 +168,8 @@ export default class StratoxItem {
 
   /**
    * Set field name
-   * @param {string} str
    */
-  setName(str) {
+  setName(str: string | number): this {
     if (typeof str !== 'string' && typeof str !== 'number') throw new Error('Argumnent 1: Is not a string or number');
     this.name = str;
     return this;
@@ -170,9 +177,9 @@ export default class StratoxItem {
 
   /**
    * Set field attributes
-   * @param {object} obj E.g. {title: "lorem"} = title="lorem"
+   * @param obj E.g. {title: "lorem"} = title="lorem"
    */
-  setAttr(obj) {
+  setAttr(obj: Record<string, unknown>): this {
     if (!StratoxItem.#isObject(obj)) throw new Error('Argumnent 1: Is not a object');
     this.attr = obj;
     return this;
@@ -180,9 +187,8 @@ export default class StratoxItem {
 
   /**
    * Set field configs
-   * @param {object} obj
    */
-  setConfig(obj) {
+  setConfig(obj: Record<string, unknown>): this {
     if (!StratoxItem.#isObject(obj)) throw new Error('Argumnent 1: Is not a object');
     this.config = obj;
     return this;
@@ -190,13 +196,12 @@ export default class StratoxItem {
 
   /**
    * Set form multiple field
-   * @param {object} obj
    */
-  setFields(obj) {
+  setFields(obj: Record<string, unknown>): this {
     // Check first, so a rejected call leaves hasFields as it was (audit F24)
     if (!StratoxItem.#isObject(obj)) throw new Error('Argumnent 1: Is not a object');
     this.hasFields = true;
-    const fields = {};
+    const fields: Record<string, unknown> = {};
     Object.entries(obj).forEach(([key, value]) => {
       if (value instanceof StratoxItem) {
         const item = value;
@@ -212,9 +217,9 @@ export default class StratoxItem {
 
   /**
    * Add items to fields (e.g. option, checkboxex, radios)
-   * @param {object} obj { value: title }
+   * @param obj { value: title }
    */
-  setItems(obj) {
+  setItems(obj: Record<string, unknown>): this {
     if (!StratoxItem.#isObject(obj)) throw new Error('Argumnent 1: Is not a object');
     this.items = obj;
     return this;
@@ -222,9 +227,8 @@ export default class StratoxItem {
 
   /**
    * Set the fields value
-   * @param {string|number} str
    */
-  setValue(str) {
+  setValue(str: string | number): this {
     if (typeof str !== 'string' && typeof str !== 'number') throw new Error('Argumnent 1 is not a string or number');
     this.value = str;
     return this;
@@ -232,19 +236,18 @@ export default class StratoxItem {
 
   /**
    * Set data will pass on the setted object data to the view
-   * @param {object} obj
    */
-  setData(obj) {
+  setData(obj: Record<string, unknown>): this {
     if (!StratoxItem.#isObject(obj)) throw new Error('Argumnent 1: Is not a object');
     this.data = obj;
     return this;
   }
 
   /**
-   * Will set appropriate data
-   * @param {object} obj
+   * Will set appropriate data: a form item merges `obj` into itself or calls it with itself; a
+   * view item merges it into its data or calls it with its data
    */
-  set(obj) {
+  set(obj: Record<string, unknown> | ((target: StratoxItem | Record<string, unknown>) => void)): this {
     if (this.compType === 'form') {
       if (typeof obj === 'function') {
         obj(this);
@@ -262,18 +265,15 @@ export default class StratoxItem {
   /**
    * An object or an array, not null: typeof null is "object", but null breaks
    * the render later (audit F24, F25)
-   * @param  {mixed} value
-   * @return {boolean}
    */
-  static #isObject(value) {
+  static #isObject(value: unknown): boolean {
     return typeof value === 'object' && value !== null;
   }
 
   /**
    * WIll return all setted object
-   * @return {object}
    */
-  getObj() {
+  getObj(): ItemObject {
     return {
       type: this.type,
       label: this.label,
@@ -291,19 +291,16 @@ export default class StratoxItem {
 
   /**
    * Merge object with man StratoxItem objects
-   * @param  {object} data
-   * @return {self}
    */
-  merge(data) {
+  merge(data?: Record<string, unknown>): this {
     Object.assign(this, data);
     return this;
   }
 
   /**
    * Det object with data
-   * @return {object}
    */
-  get() {
+  get(): ItemObject {
     const itemObject = this.getObj();
     Object.assign(itemObject, this.data);
     return itemObject;
@@ -312,27 +309,26 @@ export default class StratoxItem {
   /**
    * The HTML of the whole view this item belongs to, rendered again: every item of the
    * Stratox instance, not only this one (audit F27, kept by D-029)
-   * @return {string}
+   * Needs a container: setContainer()
    */
-  toString() {
-    return this.#container.get('view').execute();
+  toString(): string {
+    return this.#container!.get<ItemView>('view').execute();
   }
 
   /**
    * Update view (will only execute changes to the view)
-   * @param  {string} key  Component name/key
-   * @param  {object} data Component data
-   * @return {void}
+   * @param  key   Component name/key; leave out for this item, or give the data here
+   * @param  data  Component data, or a function; see Stratox update()
    */
-  update(key, data) {
+  update(key?: string | object, data?: object): void {
     if (this.#container) {
-      let newKey = key;
+      let newKey: string | number | object | undefined = key;
       let newData = data;
       if (key !== undefined && typeof key !== 'string') {
         newKey = this.getName();
         newData = key;
       }
-      this.#container.get('view').update(newKey, newData);
+      this.#container.get<ItemView>('view').update(newKey, newData);
     }
   }
 }

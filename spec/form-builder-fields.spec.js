@@ -2,7 +2,7 @@ import {
   afterAll, afterEach, beforeAll, describe, expect, test, vi,
 } from 'vitest';
 import {
-  Stratox, StratoxTemplate, html,
+  Stratox, StratoxTemplate, html, StratoxBuilder as ExportedBuilder,
 } from '../src/index';
 import StratoxBuilder from '../src/StratoxBuilder';
 
@@ -479,5 +479,20 @@ describe('withField', () => {
       + '<input type="text" name="email" value="" data-index="0">'
       + '</div>',
     );
+  });
+});
+
+describe('the package entry', () => {
+  test('exports StratoxBuilder, so a custom form handler needs no import from src/ (roadmap 5.3, D-053)', () => {
+    // A handler of its own: StratoxBuilder has no field types; StratoxTemplate adds them
+    class MyFields extends ExportedBuilder {
+      text() {
+        return html`<input type="text" name="${this.name}">`;
+      }
+    }
+    useFields(MyFields);
+
+    expect(ExportedBuilder).toBe(StratoxBuilder);
+    expect(render((stratox) => stratox.form('name'))).toBe('<input type="text" name="name">');
   });
 });

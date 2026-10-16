@@ -10,11 +10,12 @@ import Stratox from './Stratox.js';
 import StratoxApp from './StratoxApp.js';
 import StratoxContainer from './StratoxContainer.js';
 import StratoxObserver from './StratoxObserver.js';
+import StratoxBuilder from './StratoxBuilder.js';
 import StratoxTemplate from './StratoxTemplate.js';
 import {
   html, raw, escape, SafeHtml,
 } from './StratoxHtml.js';
 
 export {
-  Stratox, StratoxApp, StratoxContainer, StratoxObserver, StratoxTemplate, html, raw, escape, SafeHtml,
+  Stratox, StratoxApp, StratoxContainer, StratoxObserver, StratoxBuilder, StratoxTemplate, html, raw, escape, SafeHtml,
 };

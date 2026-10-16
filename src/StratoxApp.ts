@@ -7,17 +7,46 @@
  */
 
 import StratoxContainer from './StratoxContainer.js';
+import type StratoxBuilder from './StratoxBuilder.js';
+
+/** An app's configs. setConfigs() takes any of them, and keys of your own. */
+export interface AppConfigs {
+  /** Where components that are not registered are imported from */
+  directory: string;
+  handlers: {
+    /** A form handler class extending StratoxBuilder; null or undefined for StratoxBuilder itself */
+    fields?: typeof StratoxBuilder | null;
+    /** Given to form fields as `helper`; a function is called with each form builder for it */
+    helper?: unknown;
+  };
+  /** false: dynamic imports get a query string, so the browser does not cache them */
+  cache: boolean;
+  /** Automatic DOM propagation protection (misspelled; `propagation` wins when both are set) */
+  popegation: boolean;
+  propagation?: boolean;
+  /** Updates change only what differs, so focus and typed text survive (D-043) */
+  morph: boolean;
+  /** Form builder layout classes; the builder has the defaults (D-046) */
+  classes: Record<string, string>;
+  /** Form builder group button icons: add, delete (D-046) */
+  icons: Record<string, string>;
+  [key: string]: unknown;
+}
+
+/** A registered component. Its arguments are described where Stratox calls it. */
+type Component = (...args: never[]) => unknown;
 
 /**
  * The configs a new app starts with
- * @return {object}
  */
-function defaultConfigs() {
+function defaultConfigs(): AppConfigs {
   return {
     directory: '',
     handlers: {
       fields: null,
-      helper: (builder) => {
+      // The parameter shows what a helper function gets
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      helper: (builder: StratoxBuilder) => {
         // builder
         // GLOBAL container / helper / factory that will be passed on to all views
       },
@@ -33,32 +62,31 @@ function defaultConfigs() {
 export default class StratoxApp {
   #configs = defaultConfigs();
 
-  #components = {};
+  #components: Record<string, Component> = {};
 
   #container = new StratoxContainer();
 
   /**
    * Make an app; Stratox.createApp(configs) does the same
-   * @param {object} configs  See setConfigs()
+   * @param configs  See setConfigs()
    */
-  constructor(configs = {}) {
+  constructor(configs: Partial<AppConfigs> = {}) {
     this.setConfigs(configs);
   }
 
   /**
    * Change configs
-   * @param {object} configs  directory, handlers ({ fields, helper }), cache, propagation, morph,
-   *                           classes, icons
-   * @return {self}
+   * @param configs  directory, handlers ({ fields, helper }), cache, propagation, morph,
+   *                 classes, icons
    */
-  setConfigs(configs) {
+  setConfigs(configs: Partial<AppConfigs>): this {
     // These are merged one level deep, so { handlers: { fields } } keeps the default helper (audit F12)
     // and { classes: { field } } keeps the other classes (D-046)
     const { handlers, classes, icons, ...rest } = configs;
     Object.assign(this.#configs, rest);
     Object.entries({ handlers, classes, icons }).forEach(([key, value]) => {
       if (typeof value === 'object' && value !== null) {
-        this.#configs[key] = { ...this.#configs[key], ...value };
+        this.#configs[key] = { ...this.#configs[key] as object, ...value };
       }
     });
     return this;
@@ -66,20 +94,21 @@ export default class StratoxApp {
 
   /**
    * Get one config, or all of them
-   * @param  {string} key  Leave out for every config
-   * @return {mixed}
+   * @param  key  Leave out for every config
    */
-  getConfigs(key) {
+  getConfigs(): AppConfigs;
+
+  getConfigs<K extends string>(key: K): AppConfigs[K];
+
+  getConfigs(key?: string): unknown {
     return (typeof key === 'string') ? this.#configs[key] : this.#configs;
   }
 
   /**
    * Register a component under a name
-   * @param {string}   name
-   * @param {function|Array} fn  The component, or an [exportName, component] pair
-   * @return {self}
+   * @param fn  The component, or an [exportName, component] pair
    */
-  setComponent(name, fn) {
+  setComponent(name: string, fn: Component | [string, Component]): this {
     let component = fn;
     // Dynamic imports hand over [exportName, exportedFunction] pairs
     if (typeof fn !== 'function' && fn?.length === 2) {
@@ -94,18 +123,16 @@ export default class StratoxApp {
 
   /**
    * Get a registered component
-   * @param  {string} name
-   * @return {function|null} Null when nothing is registered under the name
+   * @return Null when nothing is registered under the name
    */
-  getComponent(name) {
+  getComponent(name: string): Component | null {
     return Object.prototype.hasOwnProperty.call(this.#components, name) ? this.#components[name] : null;
   }
 
   /**
    * The services of this app, given to its components as `services`
-   * @return {StratoxContainer}
    */
-  container() {
+  container(): StratoxContainer {
     return this.#container;
   }
 }

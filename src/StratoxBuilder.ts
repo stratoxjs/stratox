@@ -292,7 +292,6 @@ export default class StratoxBuilder {
    * @param  callback   Gets the HTML of each row and its [index, value] entry
    * @param  builder    Not used
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   groupFactory(callback: (rowHtml: string, entry: [string, unknown]) => string | void, builder?: unknown): string {
     this.#hasGroupEvents = true;
 
@@ -419,7 +418,6 @@ export default class StratoxBuilder {
       const styleEntries = Object.entries(this.#styles);
       if (styleEntries.length && !nested) {
         build += '<style type="text/css">';
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         Object.entries(this.#styles).forEach(([key, value]) => {
           build += value;
         });
@@ -613,7 +611,6 @@ export default class StratoxBuilder {
     if (typeof defaultArg !== 'object' || defaultArg === null) {
       throw new Error('The first argument of the Stratox builder "setDefault" must be an object!');
     }
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     Object.entries(defaultArg).forEach(([key, row]) => {
       if (!(key in this.#props)) {
         this.#props[key] = defaultArg[key];

@@ -540,7 +540,6 @@ export default class Stratox {
   updateAll(fn: UpdateCallback, update?: boolean): this {
     // Before execute() the views are only in the creator list (audit F8)
     const components = this.#observer ? this.#components : this.#creator;
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     Object.entries(components).forEach(([name, row]) => {
       // Views and form items, or plain definitions given to add()
       fn(row?.data as Record<string, unknown>, row as StratoxItem);

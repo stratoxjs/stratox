@@ -9,6 +9,13 @@
 const ELEMENT_NODE = 1;
 
 /**
+ * Is the node an element? Checked by nodeType, not instanceof (D-057).
+ */
+function isElement(node: Node): node is Element {
+  return node.nodeType === ELEMENT_NODE;
+}
+
+/**
  * Make the content of `element` match `html`
  */
 export function morphInto(element: Element, html: string): void {
@@ -42,23 +49,24 @@ function morphChildren(current: Node, wanted: Node): void {
 
 /**
  * Can `node` be updated into `want`? Another tag, id or input type is another element.
- * Here and in morphNode(), `as` tells TypeScript what the nodeType and nodeName checks found.
  */
 function isSameKind(node: Node, want: Node): boolean {
   if (node.nodeType !== want.nodeType || node.nodeName !== want.nodeName) {
     return false;
   }
-  if (node.nodeType !== ELEMENT_NODE) {
+  // Both have the same nodeType here
+  if (!isElement(node) || !isElement(want)) {
     return true;
   }
-  return (node as Element).id === (want as Element).id && (node as Element).getAttribute('type') === (want as Element).getAttribute('type');
+  return node.id === want.id && node.getAttribute('type') === want.getAttribute('type');
 }
 
 /**
  * Update one node into `want`
  */
 function morphNode(node: Node, want: Node): void {
-  if (node.nodeType !== ELEMENT_NODE) {
+  // isSameKind() checked that both have the same nodeType
+  if (!isElement(node) || !isElement(want)) {
     // Text and comments
     if (node.nodeValue !== want.nodeValue) {
       node.nodeValue = want.nodeValue;
@@ -66,24 +74,28 @@ function morphNode(node: Node, want: Node): void {
     return;
   }
   // Read before the attributes change: the user's state is kept unless the markup changes it
-  const valueChanged = (node as Element).getAttribute('value') !== (want as Element).getAttribute('value');
-  const checkedChanged = (node as Element).hasAttribute('checked') !== (want as Element).hasAttribute('checked');
-  const selectedChanged = (node as Element).hasAttribute('selected') !== (want as Element).hasAttribute('selected');
-  syncAttributes(node as Element, want as Element);
+  const valueChanged = node.getAttribute('value') !== want.getAttribute('value');
+  const checkedChanged = node.hasAttribute('checked') !== want.hasAttribute('checked');
+  const selectedChanged = node.hasAttribute('selected') !== want.hasAttribute('selected');
+  syncAttributes(node, want);
 
+  // The nodeName checks tell the form control; `as` passes that on to TypeScript (D-057)
   if (node.nodeName === 'INPUT') {
-    if (valueChanged) (node as HTMLInputElement).value = (want as HTMLInputElement).value;
-    if (checkedChanged) (node as HTMLInputElement).checked = (want as HTMLInputElement).checked;
+    const [input, wantedInput] = [node, want] as HTMLInputElement[];
+    if (valueChanged) input.value = wantedInput.value;
+    if (checkedChanged) input.checked = wantedInput.checked;
     return;
   }
   if (node.nodeName === 'OPTION' && selectedChanged) {
-    (node as HTMLOptionElement).selected = (want as HTMLOptionElement).selected;
+    const [option, wantedOption] = [node, want] as HTMLOptionElement[];
+    option.selected = wantedOption.selected;
   }
   if (node.nodeName === 'TEXTAREA') {
+    const [textarea, wantedTextarea] = [node, want] as HTMLTextAreaElement[];
     // The text inside a textarea is its value in the markup
-    if ((node as HTMLTextAreaElement).defaultValue !== (want as HTMLTextAreaElement).defaultValue) {
-      (node as HTMLTextAreaElement).defaultValue = (want as HTMLTextAreaElement).defaultValue;
-      (node as HTMLTextAreaElement).value = (want as HTMLTextAreaElement).defaultValue;
+    if (textarea.defaultValue !== wantedTextarea.defaultValue) {
+      textarea.defaultValue = wantedTextarea.defaultValue;
+      textarea.value = wantedTextarea.defaultValue;
     }
     return;
   }

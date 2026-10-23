@@ -131,6 +131,9 @@ export default class StratoxBuilder {
 
   #styles: Record<string, string> = {};
 
+  // The props of the component being built; setDefault() writes into them (D-058, audit F51)
+  #props: Record<string, unknown> = {};
+
   constructor(
     json: Record<string, FieldDefinition>,
     key: string,
@@ -495,10 +498,12 @@ export default class StratoxBuilder {
   #componentArgs(helper: unknown): ComponentArgs {
     // Read now: when update() is called later, the builder holds another field (audit F44)
     const ownName = this.name;
+    // A definition without data gets new props; kept, so setDefault() adds to the same object (audit F51)
+    this.#props = this.data.data ?? {};
     return {
       // Services first, so a service cannot replace a built-in argument (audit F19)
       ...this.containerInst.list(),
-      props: this.data.data ?? {},
+      props: this.#props,
       services: this.containerInst,
       helper,
       context: this,
@@ -601,7 +606,7 @@ export default class StratoxBuilder {
   }
 
   /**
-   * Set default data/props values
+   * Add defaults to the props of the component being built: only the keys it does not have
    */
   setDefault(defaultArg: Record<string, unknown>): void {
     // typeof null is "object", so null needs its own check (audit F38)
@@ -610,8 +615,8 @@ export default class StratoxBuilder {
     }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     Object.entries(defaultArg).forEach(([key, row]) => {
-      if (!(key in this.data.data!)) {
-        this.data.data![key] = defaultArg[key];
+      if (!(key in this.#props)) {
+        this.#props[key] = defaultArg[key];
       }
     });
   }

@@ -200,6 +200,19 @@ describe('setDefault, isLoading and setLoading', () => {
     expect(render((view) => view.view(WithDefaults, { text: 'Given' }))).toBe('Default title|Given');
   });
 
+  test('setDefault works in a component used as a group child without data (audit stratox F51, fixed)', () => {
+    const app = Stratox.createApp({ handlers: { ...handlers, fields: StratoxTemplate } });
+    app.setComponent('DefaultsChild', ({ props, context }) => {
+      context.setDefault({ title: 'Default title' });
+      return html`<p class="defaults-child">${props.title}</p>`;
+    });
+    const output = render((view) => {
+      view.form('rows', { type: 'group' }).setFields({ card: { type: 'DefaultsChild' } });
+    }, undefined, app);
+
+    expect(output).toContain('<p class="defaults-child">Default title</p>');
+  });
+
   test('setDefault throws its own error for a string', () => {
     let message;
     function DefaultsString({ context }) {

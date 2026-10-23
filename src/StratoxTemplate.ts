@@ -6,8 +6,6 @@
  * Copyright: Apache License 2.0
  */
 
-/* eslint-disable @typescript-eslint/no-unused-vars -- every field method gets helper, used or not */
-
 import StratoxBuilder from './StratoxBuilder.js';
 
 export default class StratoxTemplate extends StratoxBuilder {

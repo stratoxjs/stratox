@@ -93,7 +93,6 @@ function defaultConfigs(): AppConfigs {
     handlers: {
       fields: null,
       // The parameter shows what a helper function gets
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       helper: (builder: StratoxBuilder) => {
         // builder
         // GLOBAL container / helper / factory that will be passed on to all views

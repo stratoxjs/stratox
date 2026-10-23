@@ -7,7 +7,7 @@
  */
 
 import StratoxApp from './StratoxApp.js';
-import type { AppConfigs, Component } from './StratoxApp.js';
+import type { AppConfigs, AnyComponent, Component } from './StratoxApp.js';
 import StratoxContainer from './StratoxContainer.js';
 import StratoxBuilder from './StratoxBuilder.js';
 import type { FieldDefinition } from './StratoxBuilder.js';
@@ -26,7 +26,7 @@ export interface ElementList extends Iterable<Element | null> {
 export type ViewElement = string | Element | ElementList;
 
 /** What view(), partial() and block() take: a view name ("Card" or "Card#key"), a component, or { key: component } */
-export type ViewKey = string | Component | Record<string, Component>;
+export type ViewKey = string | AnyComponent | Record<string, AnyComponent>;
 
 /** The callback of execute(); `this` is the view */
 export type ExecuteCallback = (this: Stratox, observer: StratoxObserver) => void;
@@ -79,7 +79,7 @@ export type BoundEventCallback = (this: HTMLElement, event: Event, target: HTMLE
 interface AppCounters {
   renders: number;
   forms: number;
-  componentKeys: WeakMap<Component, string>;
+  componentKeys: WeakMap<AnyComponent, string>;
   componentKeyCount: number;
   timestamp: number;
 }
@@ -239,14 +239,14 @@ export default class Stratox {
    * Register a component in the default app
    * @param  key View name/key
    */
-  static setComponent(key: string, fn: Component): void {
+  static setComponent<Props extends object = Record<string, unknown>>(key: string, fn: Component<Props>): void {
     Stratox.#defaultApp.setComponent(key, fn);
   }
 
   /**
    * Register a component in this view's app
    */
-  withComponent(key: string, fn: Component): void {
+  withComponent<Props extends object = Record<string, unknown>>(key: string, fn: Component<Props>): void {
     this.#app.setComponent(key, fn);
   }
 
@@ -377,7 +377,7 @@ export default class Stratox {
    * A different function with the same name, or another anonymous function, gets its own key
    * ("Card#defualt~1"), so it renders itself instead of the first one (audit F1).
    */
-  #componentKey(viewName: string, func: Component): string {
+  #componentKey(viewName: string, func: AnyComponent): string {
     const counters = countersOf(this.#app);
     let key = counters.componentKeys.get(func);
     if (!key) {
@@ -483,7 +483,7 @@ export default class Stratox {
    * @param  name The name it was registered under, by setComponent() or view()
    * @return Null when nothing is registered under the name
    */
-  getComponent(name: string): Component | null {
+  getComponent(name: string): AnyComponent | null {
     return this.#app.getComponent(name);
   }
 
@@ -1190,7 +1190,7 @@ export default class Stratox {
   /**
    * Return possible component setter
    */
-  #getSetCompFromKey(key: Component | Record<string, Component>): { name: string; func: Component } {
+  #getSetCompFromKey(key: AnyComponent | Record<string, AnyComponent>): { name: string; func: AnyComponent } {
     if (typeof key === 'object') {
       const keys = Object.keys(key);
       const func = key[keys[0]];

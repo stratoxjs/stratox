@@ -11,7 +11,9 @@ import { addHandler } from './StratoxHandlers.js';
 import {
   html, raw, escape, SafeHtml,
 } from './StratoxHtml.js';
-import type { AppConfigs, Component } from './StratoxApp.js';
+import type {
+  AppConfigs, AnyComponent, Component, ComponentArgs,
+} from './StratoxApp.js';
 import type StratoxContainer from './StratoxContainer.js';
 import type Stratox from './Stratox.js';
 import type { EventCallback } from './Stratox.js';
@@ -169,7 +171,7 @@ export default class StratoxBuilder {
   /**
    * Get a component registered in the view's app (D-042)
    */
-  getComponent(key: string): Component | false {
+  getComponent(key: string): AnyComponent | false {
     return this.view?.getApp().getComponent(key) ?? false;
   }
 
@@ -177,7 +179,7 @@ export default class StratoxBuilder {
    * Check if component exists
    * @return true for a field method, the component for a component, otherwise false
    */
-  hasComponent(key: string): boolean | Component {
+  hasComponent(key: string): boolean | AnyComponent {
     return ((typeof this[key] === 'function') || this.getComponent(key));
   }
 
@@ -464,7 +466,8 @@ export default class StratoxBuilder {
     if ((typeof this[this.data.type!] === 'function') || fn) {
       const helper = this.#getHelper();
       if (typeof fn === 'function') {
-        out = this.#componentMarkup((fn as (args: object) => unknown).call(this.view, this.#componentArgs(helper)));
+        // Called with the props as they are, whatever the component's own props type says
+        out = this.#componentMarkup((fn as Component).call(this.view, this.#componentArgs(helper)));
       } else {
         out = this.#getField(this.data.type!);
       }
@@ -489,7 +492,7 @@ export default class StratoxBuilder {
    * The one argument every component gets (V-3, D-041). The source is never read (audit F4).
    * @param  helper  The helper handler's result
    */
-  #componentArgs(helper: unknown) {
+  #componentArgs(helper: unknown): ComponentArgs {
     // Read now: when update() is called later, the builder holds another field (audit F44)
     const ownName = this.name;
     return {

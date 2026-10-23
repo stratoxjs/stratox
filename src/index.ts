@@ -25,7 +25,9 @@ export type {
   ElementList, ViewElement, ViewKey, ExecuteCallback, DoneCallback, OnloadCallback, UpdateCallback, EventCallback,
   PartialOptions, PartialResult, BlockCallback, BlockOptions, BlockResult, BoundEventCallback,
 } from './Stratox.js';
-export type { AppConfigs, Component } from './StratoxApp.js';
+export type {
+  AppConfigs, Component, ComponentArgs, ComponentOutput, AnyComponent,
+} from './StratoxApp.js';
 export type { Factory } from './StratoxContainer.js';
 export type { ObserverData, ObserverCallback } from './StratoxObserver.js';
 export type { FieldDefinition } from './StratoxBuilder.js';

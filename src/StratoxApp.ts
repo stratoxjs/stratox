@@ -8,6 +8,11 @@
 
 import StratoxContainer from './StratoxContainer.js';
 import type StratoxBuilder from './StratoxBuilder.js';
+import type Stratox from './Stratox.js';
+import type { UpdateCallback } from './Stratox.js';
+import type {
+  html, raw, escape, SafeHtml,
+} from './StratoxHtml.js';
 
 /** An app's configs. setConfigs() takes any of them, and keys of your own. */
 export interface AppConfigs {
@@ -33,8 +38,51 @@ export interface AppConfigs {
   [key: string]: unknown;
 }
 
-/** A registered component. Its arguments are described where Stratox calls it. */
-export type Component = (...args: never[]) => unknown;
+/**
+ * The one argument every component gets (V-3, D-041). Every service of the app's container is passed by name
+ * too, so any other key is `unknown` and needs a check before use.
+ */
+export interface ComponentArgs<Props extends object = Record<string, unknown>> {
+  /** The view's data; for a component used as a form field, the field's `data` */
+  props: Props;
+  /** The view that renders the component; also `this` */
+  view: Stratox;
+  /** The form builder: setDefault(), addStyles(), bind() and the field helpers */
+  context: StratoxBuilder;
+  /** The app's services */
+  services: StratoxContainer;
+  /** What the app's "handlers.helper" config gives */
+  helper: unknown;
+  /**
+   * Render again. update(data) merges into this component's props; update(key, data) changes another view, and
+   * data can be a callback; update(callback) calls it for every view of the instance; update() renders as it is.
+   */
+  update: (
+    keyOrData?: string | Record<string, unknown> | UpdateCallback,
+    data?: Record<string, unknown> | UpdateCallback,
+  ) => void;
+  html: typeof html;
+  raw: typeof raw;
+  escape: typeof escape;
+  [serviceName: string]: unknown;
+}
+
+/**
+ * What a component returns: markup from html`...` or raw(). Any other value is text and is escaped; nothing,
+ * null and false give nothing (D-030).
+ */
+export type ComponentOutput = SafeHtml | string | number | false | null | undefined | void;
+
+/** A component: a function that gets one object and returns its markup; `this` is the view */
+export type Component<Props extends object = Record<string, unknown>> = (
+  this: Stratox, args: ComponentArgs<Props>,
+) => ComponentOutput;
+
+/**
+ * Any registered component, whatever its props. TypeScript does not let a component typed for its own props
+ * stand in for a Component with the default props; it fits here.
+ */
+export type AnyComponent = Component<never>;
 
 /**
  * The configs a new app starts with
@@ -62,7 +110,7 @@ function defaultConfigs(): AppConfigs {
 export default class StratoxApp {
   #configs = defaultConfigs();
 
-  #components: Record<string, Component> = {};
+  #components: Record<string, AnyComponent> = {};
 
   #container = new StratoxContainer();
 
@@ -108,7 +156,10 @@ export default class StratoxApp {
    * Register a component under a name
    * @param fn  The component, or an [exportName, component] pair
    */
-  setComponent(name: string, fn: Component | [string, Component]): this {
+  setComponent<Props extends object = Record<string, unknown>>(
+    name: string,
+    fn: Component<Props> | [string, Component<Props>],
+  ): this {
     let component = fn;
     // Dynamic imports hand over [exportName, exportedFunction] pairs
     if (typeof fn !== 'function' && fn?.length === 2) {
@@ -125,7 +176,7 @@ export default class StratoxApp {
    * Get a registered component
    * @return Null when nothing is registered under the name
    */
-  getComponent(name: string): Component | null {
+  getComponent(name: string): AnyComponent | null {
     return Object.prototype.hasOwnProperty.call(this.#components, name) ? this.#components[name] : null;
   }
 

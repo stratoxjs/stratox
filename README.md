@@ -219,5 +219,6 @@ build, import it straight from a CDN:
 - Runs in current Chrome, Edge, Firefox and Safari.
 - Zero runtime dependencies.
 - Documentation: [stratox.wazabii.se/stratox.js](https://stratox.wazabii.se/stratox.js)
+- Upgrading from 3.x: see [MIGRATION.md](MIGRATION.md)
 - Examples: `examples/` has plain pages, among them a form with three levels of rows built from JSON.
 - License: [Apache 2.0](LICENSE)

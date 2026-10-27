@@ -41,8 +41,8 @@
   </main>
 
   <script type="module">
-    // No bundler: the library is loaded as ES modules straight from src/.
-    import { Stratox, StratoxTemplate } from '../../src/index.js';
+    // No bundler: the library is loaded as ES modules from the build in dist/ (npm run build).
+    import { Stratox, StratoxTemplate } from '../../dist/index.js';
 
     /**
      * Load a JSON file, the way a page gets data from a backend.

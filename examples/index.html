@@ -11,11 +11,11 @@
   <main>
     <h1>Stratox examples</h1>
     <p>
-      Plain HTML pages that load Stratox as ES modules from <code>src/</code>, with no bundler and no
-      build step. They load JSON files with <code>fetch()</code>, so serve the repository folder with any
-      static web server instead of opening the files directly, for example
-      <code>python3 -m http.server 8000</code> in the repository root, then open
-      <code>http://localhost:8000/examples/</code>.
+      Plain HTML pages that load Stratox as ES modules from <code>dist/</code>, with no bundler. Build the
+      library once with <code>npm run build</code> (the source in <code>src/</code> is TypeScript). The pages
+      load JSON files with <code>fetch()</code>, so serve the repository folder with any static web server
+      instead of opening the files directly, for example <code>python3 -m http.server 8000</code> in the
+      repository root, then open <code>http://localhost:8000/examples/</code>.
     </p>
     <ul>
       <li>

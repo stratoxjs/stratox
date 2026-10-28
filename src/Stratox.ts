@@ -14,7 +14,7 @@ import type { FieldDefinition } from './StratoxBuilder.js';
 import StratoxObserver from './StratoxObserver.js';
 import StratoxItem from './StratoxItem.js';
 import {
-  addHandler, addDelegatedHandler, clearHandlers, renderingComponent,
+  addHandler, addDelegatedHandler, detachHandlers, removeHandlers, renderingComponent,
 } from './StratoxHandlers.js';
 import { SafeHtml } from './StratoxHtml.js';
 import { morphInto } from './StratoxMorph.js';
@@ -145,6 +145,9 @@ export default class Stratox {
   #container: StratoxContainer;
 
   #insertTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // Handlers of earlier renders, removed once the new markup is on the page (D-066)
+  #retiredHandlers: string[] = [];
 
   // Ends the "recently inserted" state after the tick of an immediate write (D-066)
   #recentTimer: ReturnType<typeof setTimeout> | undefined;
@@ -303,13 +306,28 @@ export default class Stratox {
   }
 
   /**
-   * Remove the event handlers of the last render, also those of its partials and blocks (audit F10)
+   * Retire the event handlers of the last render, also those of its partials and blocks (audit
+   * F10). They keep working until the new markup is on the page, because a write can wait for
+   * a timer while the old attributes are still there (D-066, audit F56).
    */
-  #clearHandlers(): void {
-    clearHandlers(this);
-    this.#clones.forEach((view) => view.#clearHandlers());
+  #retireHandlers(): void {
+    this.#retiredHandlers.push(...detachHandlers(this));
+    this.#clones.forEach((view) => {
+      view.#retireHandlers();
+      this.#retiredHandlers.push(...view.#retiredHandlers);
+      view.#retiredHandlers = [];
+    });
     this.#clones = [];
   }
+
+  /**
+   * Remove the retired handlers: no markup on the page uses them any longer
+   */
+  #removeRetiredHandlers(): void {
+    removeHandlers(this.#retiredHandlers);
+    this.#retiredHandlers = [];
+  }
+
 
   /**
    * Attach a view to specified element string
@@ -855,12 +873,15 @@ export default class Stratox {
         return;
       }
       countersOf(this.#app).renders += 1;
-      this.#clearHandlers();
+      this.#retireHandlers();
       this.#response = field.get();
       isRendering = true;
 
       if (this.#elem && (typeof this.#response === 'string') && this.#response) {
         this.#insertHtml();
+      } else {
+        // Nothing to write: the old handlers go now
+        this.#removeRetiredHandlers();
       }
       // The first render leaves done and the blocks to the timer below
       if (this.#hasRendered) {
@@ -1159,6 +1180,7 @@ export default class Stratox {
   #html(out: string): void {
     const elements = this.getElement();
     if (!elements) {
+      this.#removeRetiredHandlers();
       return;
     }
     const morph = this.#app.getConfigs('morph') !== false;
@@ -1172,6 +1194,8 @@ export default class Stratox {
         element.innerHTML = out;
       }
     });
+    // The new markup is on the page, so the handlers of the old one go
+    this.#removeRetiredHandlers();
   }
 
   /**

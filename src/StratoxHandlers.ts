@@ -42,7 +42,7 @@ function callHandler(event: Event, id: string | number, ...args: unknown[]): voi
 }
 
 /**
- * Keep a handler under a new id, listed with its owner so clearHandlers() can remove it
+ * Keep a handler under a new id, listed with its owner so detachHandlers() can find it
  * @return the id
  */
 function register(owner: object, fn: Handler): string {
@@ -138,11 +138,21 @@ export function renderingComponent(owner: object): RenderingComponent | undefine
 }
 
 /**
- * Remove every handler an owner has registered
+ * Take an owner's handlers off its list, but keep them working: the page still shows their
+ * attributes until the next write (D-066, audit F56)
+ * @return their ids, for removeHandlers()
  */
-export function clearHandlers(owner: object): void {
-  (idsByOwner.get(owner) ?? []).forEach((id) => handlers.delete(id));
+export function detachHandlers(owner: object): string[] {
+  const ids = idsByOwner.get(owner) ?? [];
   idsByOwner.delete(owner);
+  return ids;
+}
+
+/**
+ * Remove handlers by id, once no markup on the page uses them
+ */
+export function removeHandlers(ids: string[]): void {
+  ids.forEach((id) => handlers.delete(id));
 }
 
 /**

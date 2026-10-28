@@ -240,6 +240,28 @@ describe('propagation protection', () => {
     expect(writes.length).toBeLessThanOrEqual(2);
   });
 
+  test('an event between a render and its delayed write still reaches its handler (D-066, audit stratox F56)', async () => {
+    const typed = [];
+    function DomSearch({ props, view }) {
+      return html`<input value="${props.q}" ${view.on('input', (data, boundView, item, event) => {
+        typed.push(event.target.value);
+        const changed = data;
+        changed.q = event.target.value;
+      })}><p>${props.q}</p>`;
+    }
+    await mount((view) => view.view(DomSearch, { q: '' }));
+    const input = app().querySelector('input');
+
+    typeInto(input, 'l');
+    typeInto(input, 'lu');
+    typeInto(input, 'lun');
+    await nextTick();
+
+    expect(typed).toEqual(['l', 'lu', 'lun']);
+    expect(app().querySelector('p').textContent).toBe('lun');
+    expect(input.value).toBe('lun');
+  });
+
   test('with popegation: false every update writes at once', async () => {
     function DomCounterOff({ props }) { return html`<b>${props.n}</b>`; }
     const stratox = await mount((view) => view.view(DomCounterOff, { n: 1 }));

@@ -762,3 +762,110 @@ describe('group fields at runtime', () => {
     expect(values.user).toEqual({ address: { city: 'Lund' }, name: 'Ada' });
   });
 });
+
+describe('form fields at runtime without a repeater (D-065, audit stratox F54)', () => {
+  test('typing in a form without a group writes into the values, so getValues() follows', async () => {
+    const values = { name: 'Ada Lovelace' };
+    const stratox = await mount((form) => form.form('name'), values);
+
+    typeInto(app().querySelector('input[name="name"]'), 'Ada King');
+
+    expect(stratox.getValues()).toEqual({ name: 'Ada King' });
+  });
+
+  test('a single checkbox writes its value or 0, several checkboxes an array', async () => {
+    const values = { news: 'yes', topics: ['a'] };
+    await mount((form) => {
+      form.form('news', { type: 'checkbox', items: { yes: 'News' } });
+      form.form('topics', { type: 'checkbox', items: { a: 'A', b: 'B' } });
+    }, values);
+
+    const news = app().querySelector('input[name="news"]');
+    news.checked = false;
+    news.dispatchEvent(new Event('input', { bubbles: true }));
+    const topicB = app().querySelector('input[name="topics[]"][value="b"]');
+    topicB.checked = true;
+    topicB.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(values).toEqual({ news: 0, topics: ['a', 'b'] });
+  });
+
+  test('a select with multiple writes the array of its selected options, also in a group', async () => {
+    const values = { sizes: ['s'], rows: [{ colors: ['red'] }] };
+    await mount((form) => {
+      form.form('sizes', { type: 'select', attr: { multiple: true }, items: { s: 'S', m: 'M', l: 'L' } });
+      form.form('rows', { type: 'group' }).setConfig({ nestedNames: true })
+        .setFields({ colors: { type: 'select', attr: { multiple: true }, items: { red: 'Red', blue: 'Blue' } } });
+    }, values);
+
+    const sizes = app().querySelector('select[name="sizes[]"]');
+    sizes.querySelector('option[value="m"]').selected = true;
+    sizes.dispatchEvent(new Event('input', { bubbles: true }));
+    const colors = app().querySelector('select[name="rows[0][colors][]"]');
+    colors.querySelector('option[value="red"]').selected = false;
+    colors.querySelector('option[value="blue"]').selected = true;
+    colors.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(values).toEqual({ sizes: ['s', 'm'], rows: [{ colors: ['blue'] }] });
+  });
+
+  test('typed text stays in the field and in the values when the view renders again (morph)', async () => {
+    const values = { name: 'Ada Lovelace' };
+    const stratox = await mount((form) => form.form('name'), values);
+    const input = app().querySelector('input[name="name"]');
+
+    typeInto(input, 'Ada King');
+    stratox.update();
+    await nextTick();
+
+    expect(app().querySelector('input[name="name"]')).toBe(input);
+    expect(input.value).toBe('Ada King');
+    expect(values).toEqual({ name: 'Ada King' });
+  });
+
+  test('a form inside another form\'s element: typing reaches only the form that owns the field', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const outerValues = { rows: [{}] };
+    const innerValues = { email: '' };
+    const outer = new Stratox('#app');
+    outer.view(function F54OuterLayout() { return html`<div id="island"></div>`; }, {});
+    outer.form('rows', { type: 'group' }).setFields({ title: { type: 'text' } }).setConfig({ nestedNames: true });
+    outer.setValues(outerValues);
+    outer.execute();
+    const inner = new Stratox('#island');
+    inner.form('email');
+    inner.setValues(innerValues);
+    inner.execute();
+    await nextTick();
+
+    typeInto(document.querySelector('#island input[name="email"]'), 'ada@example.com');
+
+    expect(innerValues).toEqual({ email: 'ada@example.com' });
+    expect(outerValues).toEqual({ rows: [{}] });
+  });
+
+  test('an instance with only views tracks no inputs', async () => {
+    const stratox = await mount((view) => view.view(function F54OnlyView() {
+      return html`<input name="free" data-name="free">`;
+    }, {}));
+
+    typeInto(app().querySelector('input[name="free"]'), 'typed');
+
+    expect(stratox.getValues()).toEqual({});
+  });
+
+  test('a form without a root element and without a group stays as it was: no marker, no tracking', async () => {
+    document.body.innerHTML = '<div id="out"></div>';
+    const values = { name: '' };
+    const stratox = new Stratox();
+    stratox.form('name');
+    stratox.setValues(values);
+    document.getElementById('out').innerHTML = stratox.execute();
+    await nextTick();
+
+    typeInto(document.querySelector('#out input[name="name"]'), 'typed');
+
+    expect(document.querySelector('#out [data-stratox]')).toBeNull();
+    expect(values).toEqual({ name: '' });
+  });
+});

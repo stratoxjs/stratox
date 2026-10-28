@@ -93,6 +93,10 @@ interface ComponentImport {
   isFieldType?: boolean;
 }
 
+// The element each form with an element binds its form events to: a field belongs to the form
+// of the nearest such element (D-065)
+const formRoots = new WeakMap<Element, Stratox>();
+
 // What each app counts, kept out of StratoxApp's public API (D-042)
 const appCounters = new WeakMap<StratoxApp, AppCounters>();
 
@@ -873,8 +877,13 @@ export default class Stratox {
     if (typeof call === 'function') {
       call.apply(this, [this.#observer]);
     }
-    if (field.hasGroupEvents() && !this.#startFormEvents(field)) {
-      this.#bindGroupEvents('body');
+    // A form with an element follows the user, with or without a group, so getValues() is current
+    // (D-065, audit F54). A form without one still needs a group: only then are its fields marked (audit F42).
+    if (this.#elem && (this.#hasFormFields() || field.hasGroupEvents())) {
+      // A list by now: the render wrote into it through getElement()
+      this.#bindFormEvents(this.#elem as ElementList);
+    } else if (field.hasGroupEvents()) {
+      this.#bindFormEvents('body');
     }
 
     this.eventOnload(() => {
@@ -906,24 +915,24 @@ export default class Stratox {
   }
 
   /**
-   * Start form events. This should either be called in execute callable or inside a view template
-   * @param  field   An instance of StratoxBuilder
-   * @return true when the events were bound to the view's element
+   * Does this view have form fields? Items from form() and plain definitions from add() are
+   * fields; items from view() are not.
    */
-  #startFormEvents(field: StratoxBuilder): boolean {
-    if (field.hasGroupEvents() && this.#elem) {
-      // A list by now: the render wrote into it through getElement()
-      this.#bindGroupEvents(this.#elem as ElementList);
-      return true;
-    }
-    return false;
+  #hasFormFields(): boolean {
+    return Object.values(this.#components).some((item) => item?.compType !== 'view');
   }
 
   /**
-   * Bind grouped event to DOM
-   * @param  elem Element string query selector
+   * Bind the form events: typing writes into the values object, and the group buttons add
+   * and delete rows
+   * @param  elem  The view's elements, or "body" for a form without a root element
    */
-  #bindGroupEvents(elem: string | ElementList): void {
+  #bindFormEvents(elem: string | ElementList): void {
+    if (typeof elem !== 'string') {
+      elem.forEach((element) => {
+        if (element) formRoots.set(element, this);
+      });
+    }
     const bind = () => {
       this.bindEvent(elem, 'input', (event, target) => {
         if (!this.#ownsElement(target)) return;
@@ -931,7 +940,10 @@ export default class Stratox {
         const type = target.getAttribute('type');
         // The events come from form controls
         let value: unknown = ((target as HTMLInputElement).value ?? '');
-        if (type === 'checkbox' && (target as HTMLInputElement).name.endsWith('[]')) {
+        if (target.nodeName === 'SELECT' && (target as HTMLSelectElement).multiple) {
+          // value gives only the first selected option; the field takes them all (D-065)
+          value = [...(target as HTMLSelectElement).selectedOptions].map((option) => option.value);
+        } else if (type === 'checkbox' && (target as HTMLInputElement).name.endsWith('[]')) {
           // A checkbox with several items keeps an array of its checked values (audit F40)
           const boxes = [...(event.currentTarget as Element).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
           value = boxes
@@ -970,18 +982,26 @@ export default class Stratox {
   }
 
   /**
-   * Is the element one of this form's? A form without a root element listens on body, so it only takes
-   * elements inside its own marked containers: not other forms' fields, not other inputs on the page
-   * (audit F42, F48). A form with a root element only hears its root; there an element marked by
-   * another form is not this one's.
+   * Is this element one of this form's fields? A form without a root element listens on body and
+   * takes only the elements in its own marked containers (audit F42, F48). Any other form takes
+   * the elements that are not marked by such a form, and whose nearest form element is its own:
+   * a form inside this form's element keeps its fields (D-065).
    */
   #ownsElement(element: Element): boolean {
     const marked = element.closest<HTMLElement>('[data-stratox]');
     if (this.#formMarker) {
       return marked?.dataset.stratox === this.#formMarker;
     }
-    return !marked;
+    if (marked) return false;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const owner = formRoots.get(node);
+      if (owner) return owner === this;
+    }
+    // Not reached for a form with an element: its listener sits on that element
+    return true;
   }
+
+
 
   /**
    * Prepare all views from data

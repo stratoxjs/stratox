@@ -190,6 +190,78 @@ describe('propagation protection', () => {
     expect(app().innerHTML).toBe('<b>3</b>');
   });
 
+  test('an update in a later tick writes at once again (D-066, audit stratox F55)', async () => {
+    function DomCounterLater({ props }) { return html`<b>${props.n}</b>`; }
+    const stratox = await mount((view) => view.view(DomCounterLater, { n: 1 }));
+    const item = stratox.getItem();
+
+    item.set({ n: 2 }).update();
+    await nextTick();
+    item.set({ n: 3 }).update();
+
+    expect(app().innerHTML).toBe('<b>3</b>');
+  });
+
+  test('updates in separate ticks each show at once, also in done() (D-066, audit stratox F55)', async () => {
+    function DomCounterSpaced({ props }) { return html`<b>${props.n}</b>`; }
+    const stratox = await mount((view) => view.view(DomCounterSpaced, { n: 0 }));
+    const item = stratox.getItem();
+    const inDone = [];
+    stratox.done((field, observer, reason) => {
+      if (reason === 'update') inDone.push(app().textContent);
+    });
+
+    const shown = [];
+    for (const n of [1, 2, 3, 4]) {
+      item.set({ n }).update();
+      shown.push(app().textContent);
+      await nextTick();
+    }
+
+    expect(shown).toEqual(['1', '2', '3', '4']);
+    expect(inDone).toEqual(['1', '2', '3', '4']);
+  });
+
+  test('many updates in one tick are still written once, with the last data (audit stratox F55)', async () => {
+    function DomCounterBurst({ props }) { return html`<b>${props.n}</b>`; }
+    const stratox = await mount((view) => view.view(DomCounterBurst, { n: 0 }));
+    const item = stratox.getItem();
+    await nextTick();
+    const writes = [];
+    const observer = new MutationObserver(() => writes.push(app().textContent));
+    observer.observe(app(), { childList: true, subtree: true, characterData: true });
+
+    [1, 2, 3, 4, 5].forEach((n) => item.set({ n }).update());
+    await nextTick();
+    await nextTick();
+    observer.disconnect();
+
+    expect(app().textContent).toBe('5');
+    expect(writes.length).toBeLessThanOrEqual(2);
+  });
+
+  test('an event between a render and its delayed write still reaches its handler (D-066, audit stratox F56)', async () => {
+    const typed = [];
+    function DomSearch({ props, view }) {
+      return html`<input value="${props.q}" ${view.on('input', (data, boundView, item, event) => {
+        typed.push(event.target.value);
+        const changed = data;
+        changed.q = event.target.value;
+      })}><p>${props.q}</p>`;
+    }
+    await mount((view) => view.view(DomSearch, { q: '' }));
+    const input = app().querySelector('input');
+
+    typeInto(input, 'l');
+    typeInto(input, 'lu');
+    typeInto(input, 'lun');
+    await nextTick();
+
+    expect(typed).toEqual(['l', 'lu', 'lun']);
+    expect(app().querySelector('p').textContent).toBe('lun');
+    expect(input.value).toBe('lun');
+  });
+
   test('with popegation: false every update writes at once', async () => {
     function DomCounterOff({ props }) { return html`<b>${props.n}</b>`; }
     const stratox = await mount((view) => view.view(DomCounterOff, { n: 1 }));

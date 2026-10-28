@@ -146,6 +146,9 @@ export default class Stratox {
 
   #insertTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // Ends the "recently inserted" state after the tick of an immediate write (D-066)
+  #recentTimer: ReturnType<typeof setTimeout> | undefined;
+
   #recentlyInserted = false;
 
   #done: DoneCallback | undefined;
@@ -1108,6 +1111,12 @@ export default class Stratox {
     if (this.#isPropagationProtected() === false || !this.#recentlyInserted) {
       this.#recentlyInserted = true;
       this.#html(this.#response!);
+      // Only renders in the same tick are combined: from the next tick on, an update writes at
+      // once again, not only after a deferred write (D-066, audit F55)
+      if (this.#recentTimer !== undefined) clearTimeout(this.#recentTimer);
+      this.#recentTimer = setTimeout(() => {
+        this.#recentlyInserted = false;
+      }, 0);
     } else {
       // DOM Propagation protection
       // Will be triggered if same DOM el is trigger consequently

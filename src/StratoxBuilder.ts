@@ -7,7 +7,7 @@
  */
 
 import StratoxItem from './StratoxItem.js';
-import { addHandler } from './StratoxHandlers.js';
+import { addHandler, renderComponent } from './StratoxHandlers.js';
 import {
   html, raw, escape, SafeHtml,
 } from './StratoxHtml.js';
@@ -467,8 +467,11 @@ export default class StratoxBuilder {
     if ((typeof this[this.data.type!] === 'function') || fn) {
       const helper = this.#getHelper();
       if (typeof fn === 'function') {
+        const args = this.#componentArgs(helper);
+        // view.on() in the component calls back for this component only (D-064)
+        const rendering = { props: args.props, item: this.data };
         // Called with the props as they are, whatever the component's own props type says
-        out = this.#componentMarkup((fn as Component).call(this.view, this.#componentArgs(helper)));
+        out = this.#componentMarkup(renderComponent(this.view, rendering, () => (fn as Component).call(this.view, args)));
       } else {
         out = this.#getField(this.data.type!);
       }

@@ -13,7 +13,9 @@ import StratoxBuilder from './StratoxBuilder.js';
 import type { FieldDefinition } from './StratoxBuilder.js';
 import StratoxObserver from './StratoxObserver.js';
 import StratoxItem from './StratoxItem.js';
-import { addHandler, addDelegatedHandler, clearHandlers } from './StratoxHandlers.js';
+import {
+  addHandler, addDelegatedHandler, clearHandlers, renderingComponent,
+} from './StratoxHandlers.js';
 import { SafeHtml } from './StratoxHtml.js';
 import { morphInto } from './StratoxMorph.js';
 
@@ -568,8 +570,10 @@ export default class Stratox {
 
   /**
    * Handle an event without inline JavaScript: write the returned attribute inside a tag,
-   * <button ${view.on('click', fn)}>. The callback and update work as in bind(), but the
-   * default action is not prevented; fn calls event.preventDefault() when it needs to (D-044).
+   * <button ${view.on('click', fn)}>. The default action is not prevented; fn calls
+   * event.preventDefault() when it needs to (D-044).
+   * Called in a component, fn gets that component's props and item only (D-064, audit F53);
+   * called outside a component, it is called for every view, as in bind().
    * @param  eventName  e.g. "click", "input", "change", "submit"
    * @param  fn         (props, view, item, event), this is the view
    * @param  update     false: change the data without rendering again
@@ -579,11 +583,20 @@ export default class Stratox {
     if (typeof eventName !== 'string' || !/^[a-z]+$/.test(eventName)) {
       throw new Error(`Argument 1 (eventName) has to be an event name in lowercase letters, such as "click"; got "${String(eventName)}".`);
     }
+    const component = renderingComponent(this);
     // Registered with the view, so it is replaced on the view's next render (audit F10)
     const attribute = addDelegatedHandler(this, eventName, (event) => {
-      this.updateAll((data, item) => {
-        fn.apply(this, [data, this, item, event]);
-      }, (update !== false));
+      if (!component) {
+        this.updateAll((data, item) => {
+          fn.apply(this, [data, this, item, event]);
+        }, (update !== false));
+        return;
+      }
+      // A view's item, or the definition of a component used as a form field
+      fn.apply(this, [component.props, this, component.item as StratoxItem, event]);
+      if (update !== false) {
+        this.#observer?.set(this.#components);
+      }
     });
     return new SafeHtml(attribute);
   }

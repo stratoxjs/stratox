@@ -100,6 +100,43 @@ function listenTo(type: string): void {
   }, true);
 }
 
+/** The component an owner (a Stratox instance) is rendering: its props and its item or field definition */
+export interface RenderingComponent {
+  props: Record<string, unknown>;
+  item: unknown;
+}
+
+const renderingComponents = new WeakMap<object, RenderingComponent>();
+
+/**
+ * Render a component while on() can see which one it is, so its handlers call back for that component only
+ * (D-064, audit F53). A component rendered inside another one is restored to the outer one afterwards.
+ * @param  owner      The Stratox instance that renders
+ * @param  component  The component's props and item
+ * @param  render     Calls the component
+ * @return what render returns
+ */
+export function renderComponent<T>(owner: object, component: RenderingComponent, render: () => T): T {
+  const outer = renderingComponents.get(owner);
+  renderingComponents.set(owner, component);
+  try {
+    return render();
+  } finally {
+    if (outer) {
+      renderingComponents.set(owner, outer);
+    } else {
+      renderingComponents.delete(owner);
+    }
+  }
+}
+
+/**
+ * The component an owner is rendering now; undefined outside a render
+ */
+export function renderingComponent(owner: object): RenderingComponent | undefined {
+  return renderingComponents.get(owner);
+}
+
 /**
  * Remove every handler an owner has registered
  */

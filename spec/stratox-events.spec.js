@@ -158,3 +158,78 @@ describe('view.on()', () => {
     );
   });
 });
+
+describe('view.on() with several views in one instance (D-064, audit stratox F53)', () => {
+  function OnCounter({ props, view }) {
+    return html`<button id="${props.id}" ${view.on('click', (data) => {
+      const changed = data;
+      changed.count += 1;
+    })}>${props.count}</button>`;
+  }
+
+  /**
+   * Two OnCounter views in one instance, rendered into #root
+   * @return {Promise<Stratox>}
+   */
+  async function mountTwo() {
+    const stratox = new Stratox('#root', Stratox.createApp());
+    stratox.view({ a: OnCounter }, { id: 'a', count: 0 });
+    stratox.view({ b: OnCounter }, { id: 'b', count: 0 });
+    stratox.execute();
+    await nextTick();
+    return stratox;
+  }
+
+  test('calls back only for the view whose markup holds the handler', async () => {
+    await mountTwo();
+
+    root.querySelector('#a').click();
+
+    expect(root.querySelector('#a').textContent).toBe('1');
+    expect(root.querySelector('#b').textContent).toBe('0');
+  });
+
+  test('calls back once, with that view\'s props and item', async () => {
+    const received = [];
+    const stratox = new Stratox('#root', Stratox.createApp());
+    const component = ({ props, view }) => html`<button id="${props.id}" ${view.on('click', (data, boundView, item) => {
+      received.push([data.id, item.getName()]);
+    }, false)}>${props.id}</button>`;
+    stratox.view({ first: component }, { id: 'one' });
+    stratox.view({ second: component }, { id: 'two' });
+    stratox.execute();
+    await nextTick();
+
+    root.querySelector('#two').click();
+
+    expect(received).toEqual([['two', 'component#second']]);
+  });
+
+  test('a component used as a form field gets its own props', async () => {
+    const received = [];
+    const app = Stratox.createApp();
+    app.setComponent('OnStepper', ({ props, view }) => html`<button ${view.on('click', (data) => {
+      received.push(data);
+    }, false)}>${props.n}</button>`);
+    const stratox = new Stratox('#root', app);
+    stratox.view(function OnHeading() { return html`<h2>Order</h2>`; }, { title: 'Order' });
+    stratox.form('quantity', { type: 'OnStepper', data: { n: 3 } });
+    stratox.execute();
+    await nextTick();
+
+    root.querySelector('button').click();
+
+    expect(received).toEqual([{ n: 3 }]);
+  });
+
+  test('called outside a component, it calls back for every view, as bind() does', async () => {
+    const stratox = await mountTwo();
+    const names = [];
+    const attribute = stratox.on('click', (data, boundView, item) => names.push(item.getName()), false);
+    root.insertAdjacentHTML('beforeend', `<span ${attribute}>outside</span>`);
+
+    root.querySelector('span').click();
+
+    expect(names).toEqual(['OnCounter#a', 'OnCounter#b']);
+  });
+});

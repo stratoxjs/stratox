@@ -57,7 +57,7 @@ describe('addStyles', () => {
 
     expect(render((view) => view.view(StyledBox, { text: 'a' }))).toBe(
       '<div class="box">a</div>'
-      + '<style type="text/css">.box { background-color: red; font-size: 2px; } .box p { margin: 0; } </style>',
+      + '<style>.box { background-color: red; font-size: 2px; } .box p { margin: 0; } </style>',
     );
   });
 
@@ -72,7 +72,7 @@ describe('addStyles', () => {
       view.view({ second: StyledTwice }, {});
     });
 
-    expect(output).toBe('yy<style type="text/css">a { color: red; } </style>');
+    expect(output).toBe('yy<style>a { color: red; } </style>');
   });
 
   test('a second call with the same key keeps the first styles; another key adds its own', () => {
@@ -84,7 +84,7 @@ describe('addStyles', () => {
     }
 
     expect(render((view) => view.view(StyledKeys, {})))
-      .toBe('x<style type="text/css">a { color: red; } b { color: green; } </style>');
+      .toBe('x<style>a { color: red; } b { color: green; } </style>');
   });
 
   test('throws its own error for null, a string and undefined', () => {
@@ -116,7 +116,7 @@ describe('addStyles', () => {
 
     stratox.update();
 
-    expect(stratox.getResponse()).toBe('z<style type="text/css">a { color: red; } </style>');
+    expect(stratox.getResponse()).toBe('z<style>a { color: red; } </style>');
   });
 });
 
@@ -139,7 +139,7 @@ describe('clearStyles', () => {
       return 'z';
     }
 
-    expect(render((view) => view.view(StyledKeyCleared, {}))).toBe('z<style type="text/css">b { color: blue; } </style>');
+    expect(render((view) => view.view(StyledKeyCleared, {}))).toBe('z<style>b { color: blue; } </style>');
   });
 
   test('without the key leaves styles added with a key', () => {
@@ -149,7 +149,7 @@ describe('clearStyles', () => {
       return 'z';
     }
 
-    expect(render((view) => view.view(StyledKeyKept, {}))).toBe('z<style type="text/css">a { color: red; } </style>');
+    expect(render((view) => view.view(StyledKeyKept, {}))).toBe('z<style>a { color: red; } </style>');
   });
 });
 
@@ -171,7 +171,7 @@ describe('style blocks in groups (audit stratox F18, fixed)', () => {
 
     expect(count(output, /<style/g)).toBe(1);
     expect(count(output, /\.f \{ color: red; \}/g)).toBe(1);
-    expect(output.endsWith('<style type="text/css">.f { color: red; } </style>')).toBe(true);
+    expect(output.endsWith('<style>.f { color: red; } </style>')).toBe(true);
   });
 
   test('the styles of a view before a group are written once, after everything (audit stratox F18, fixed)', () => {
@@ -185,8 +185,8 @@ describe('style blocks in groups (audit stratox F18, fixed)', () => {
       form.form('rows', { type: 'group' }).setFields({ title: { type: 'text' } });
     });
 
-    expect(count(output, /<style type="text\/css">\.box \{ color: red; \} <\/style>/g)).toBe(1);
-    expect(output.endsWith('</div></div></div><style type="text/css">.box { color: red; } </style>')).toBe(true);
+    expect(count(output, /<style>\.box \{ color: red; \} <\/style>/g)).toBe(1);
+    expect(output.endsWith('</div></div></div><style>.box { color: red; } </style>')).toBe(true);
   });
 });
 

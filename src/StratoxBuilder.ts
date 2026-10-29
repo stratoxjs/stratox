@@ -224,6 +224,7 @@ export default class StratoxBuilder {
 
   /**
    * This will make it posible for you to build manual forms in your views
+   * @param fieldName
    * @param  args  The field definition
    * @return A new builder of the same class
    */
@@ -404,6 +405,7 @@ export default class StratoxBuilder {
 
   /**
    * Generate HTML
+   * @param fields
    * @param  nested  True for the fields of a group row; the styles are then left to the outer call
    */
   #html(fields: Record<string, FieldDefinition>, nested = false): string {
@@ -417,8 +419,8 @@ export default class StratoxBuilder {
       // Only the outer call writes the style block, so a group does not repeat it (audit F18)
       const styleEntries = Object.entries(this.#styles);
       if (styleEntries.length && !nested) {
-        build += '<style type="text/css">';
-        Object.entries(this.#styles).forEach(([key, value]) => {
+        build += '<style>';
+        Object.entries(this.#styles).forEach(([, value]) => {
           build += value;
         });
         build += '</style>';
@@ -614,7 +616,7 @@ export default class StratoxBuilder {
     if (typeof defaultArg !== 'object' || defaultArg === null) {
       throw new Error('The first argument of the Stratox builder "setDefault" must be an object!');
     }
-    Object.entries(defaultArg).forEach(([key, row]) => {
+    Object.entries(defaultArg).forEach(([key]) => {
       if (!(key in this.#props)) {
         this.#props[key] = defaultArg[key];
       }

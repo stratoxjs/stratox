@@ -41,9 +41,10 @@ export default class StratoxTemplate extends StratoxBuilder {
   }
 
   /**
-     * Single input field (without container)
-     * @param  attributes Add attr to input tag
-     */
+   * Single input field (without container)
+   * @param helper
+   * @param  attributes Add attr to input tag
+   */
   input(helper?: unknown, attributes?: Record<string, unknown>): string {
     let newAttr = attributes;
     if (typeof newAttr !== 'object') newAttr = {};

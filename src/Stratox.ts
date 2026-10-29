@@ -213,7 +213,6 @@ export default class Stratox {
 
   /**
    * Get config from the default app's configurations
-   * @param  key  Leave out for every config
    */
   static getConfigs(): AppConfigs;
 
@@ -250,6 +249,7 @@ export default class Stratox {
   /**
    * Register a component in the default app
    * @param  key View name/key
+   * @param fn
    */
   static setComponent<Props extends object = Record<string, unknown>>(key: string, fn: Component<Props>): void {
     Stratox.#defaultApp.setComponent(key, fn);
@@ -335,6 +335,8 @@ export default class Stratox {
    * @param  el   Element has string
    * @param  view Expected view function
    * @param  data Data passed to view
+   * @param call
+   * @param before
    * @return the new view
    */
   #attachViewToEl(
@@ -423,7 +425,9 @@ export default class Stratox {
   /**
    * Create a partial to the view meaning it is not self contained
    * but rather a part of the view making it a static component but has better performance
-   * @param key, data, call  see "partialEngine" method
+   * @param key
+   * @param data
+   * @param call
    */
   partial(key: ViewKey, data?: Record<string, unknown>, call?: ExecuteCallback | PartialOptions): PartialResult {
     return this.#partialEngine(key, data, call);
@@ -456,6 +460,7 @@ export default class Stratox {
    * Create a self contained block
    * This is a special method that need exta implementation to work!
    * @param  view  View key/name, use it as a string or {viewName: "#element"}.
+   * @param data
    * @param  config  The callback when the block has rendered, or { modify, response }
    */
   block(view: ViewKey, data?: Record<string, unknown>, config?: BlockCallback | BlockOptions): BlockResult {
@@ -562,12 +567,13 @@ export default class Stratox {
 
   /**
    * Will update all views in instance
+   * @param fn
    * @param  update  false: change the data without rendering again
    */
   updateAll(fn: UpdateCallback, update?: boolean): this {
     // Before execute() the views are only in the creator list (audit F8)
     const components = this.#observer ? this.#components : this.#creator;
-    Object.entries(components).forEach(([name, row]) => {
+    Object.entries(components).forEach(([, row]) => {
       // Views and form items, or plain definitions given to add()
       fn(row?.data as Record<string, unknown>, row as StratoxItem);
     });
@@ -863,6 +869,7 @@ export default class Stratox {
 
   /**
    * Render on every notify of the observer, and render now (see execute())
+   * @param field
    * @param  call  The callback of execute()
    */
   #startRendering(field: StratoxBuilder, call: ExecuteCallback | undefined): void {
@@ -1053,6 +1060,8 @@ export default class Stratox {
 
   /**
    * Traverse the values from jointName
+   * @param obj
+   * @param keys
    * @param  fn   Used to make changes to value
    */
   #modifyValue(
@@ -1075,6 +1084,8 @@ export default class Stratox {
 
   /**
    * Create a grouped field
+   * @param key
+   * @param pos
    * @param after (before (false) / after (true))
    */
   #addGroupField(key: string, pos: number, after: boolean): Record<string, unknown> {
@@ -1114,6 +1125,7 @@ export default class Stratox {
   /**
    * Will save the value changes to field value object
    * @param  key  A comma path, or its parts
+   * @param value
    */
   #editFieldValue(key: string | string[], value: unknown): Record<string, unknown> {
     const names = Array.isArray(key) ? key : key.split(',');

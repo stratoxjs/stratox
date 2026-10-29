@@ -141,7 +141,6 @@ export default class StratoxApp {
 
   /**
    * Get one config, or all of them
-   * @param  key  Leave out for every config
    */
   getConfigs(): AppConfigs;
 
@@ -153,6 +152,7 @@ export default class StratoxApp {
 
   /**
    * Register a component under a name
+   * @param name
    * @param fn  The component, or an [exportName, component] pair
    */
   setComponent<Props extends object = Record<string, unknown>>(

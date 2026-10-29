@@ -56,6 +56,7 @@ export default class StratoxItem {
 
   /**
    * Start creating a form item
+   * @param name
    * @param  data  Merged into the item
    */
   static form(name: string | number, data?: Record<string, unknown>): StratoxItem {
@@ -83,6 +84,7 @@ export default class StratoxItem {
 
   /**
    * Get form data
+   * @param type
    * @param  data  Merged into the item
    */
   static fromData(type: string | number, data?: Record<string, unknown>): StratoxItem {

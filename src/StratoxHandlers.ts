@@ -31,6 +31,7 @@ const delegatedTypes = new Set<string>();
 
 /**
  * The window function that inline attributes call
+ * @param event
  * @param  id    The handler id
  * @param  args  Passed on to the handler
  */
@@ -58,6 +59,7 @@ function register(owner: object, fn: Handler): string {
 
 /**
  * Register a handler for an owner (a Stratox instance)
+ * @param owner
  * @param  fn  Called with the event and any extra arguments from the attribute
  * @return The call for an inline attribute, e.g. "stratoxHandler(event, '3')"
  */
@@ -70,6 +72,7 @@ export function addHandler(owner: object, fn: Handler): string {
 
 /**
  * Register a handler that an event reaches through a data attribute, without inline JavaScript
+ * @param owner
  * @param  type  The event type, e.g. "click"
  * @param  fn    Called with the event
  * @return The attribute, e.g. 'data-stratox-click="7"'

@@ -132,20 +132,21 @@ Need more than a guest list? You can nest groups to give each guest their own li
 
 ### Name your fields once
 
-Use the field names your backend already expects. Define a field called `email` in JavaScript or JSON and the input gets `name="email"`. You can read its value as `form.getValues().email` or submit the form and receive it as `email` on the server. There’s no second set of names to translate.
+Use the field names your backend already expects. Stratox carries the names you choose in JavaScript or JSON through to the HTML and the submitted values.
 
-The same convention applies to repeating groups. In the guest form, `nestedNames: true` adds the group name and row number to each field name. Here’s what the browser sends in a regular POST.
+For example, add an email field before calling `form.execute()`.
 
-```text
-guests[0][name] = Ada
-guests[0][dietaryNeeds] = Vegetarian
-guests[1][name] = Sam
-guests[1][dietaryNeeds] = No nuts
+```js
+form.form('email').setLabel('Email').setAttr({ type: 'email' });
 ```
 
-Remove Ada and Sam’s name and dietary needs move together from row 1 to row 0. You never have to renumber the inputs yourself.
+The input has the same name you’d give it by hand.
 
-A backend that understands bracketed field names, such as PHP, reads these pairs as the same nested guest list you get from `form.getValues()`.
+```html
+<input type="email" name="email">
+```
+
+Read the address with `form.getValues().email` or submit the form and receive it as `email` on the server. There’s no second set of names to translate.
 
 ## Learn more
 

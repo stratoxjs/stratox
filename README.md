@@ -3,48 +3,52 @@
 [![npm](https://img.shields.io/npm/v/stratox)](https://www.npmjs.com/package/stratox)
 [![license](https://img.shields.io/npm/l/stratox)](LICENSE)
 
-Stratox is a JavaScript template engine for adding interaction to part of an existing page. It includes a form builder and TypeScript types, with no runtime dependencies.
+Let readers adjust a recipe to the number of people at the table. Let guests return to a half-finished registration form and pick up where they left off.
+
+Stratox is a JavaScript template engine for adding interactions like these to a page you already have. Choose an element, write a function that returns HTML, and let Stratox update that part of the page when the data changes.
+
+The built-in form builder lets you design a form in JavaScript or load it from JSON. You can use the same form for a new registration or fill it with someone’s saved answers.
 
 ```bash
 npm install stratox
 ```
 
+The npm package includes ready-to-use JavaScript and TypeScript types. Stratox needs no other library to run.
+
 ## Make a static page interactive
 
-Your recipe serves two. Give readers cooking for four a button to double the quantities. Add this element where the ingredient list belongs.
+Start with a recipe for two. Add an element where you want the pasta quantity to appear.
 
 ```html
 <div id="ingredients"></div>
 ```
 
-A component is a function that returns HTML. Inside the template, `${...}` takes ordinary JavaScript expressions. The `html` tag escapes the text you insert.
+The `Ingredients` component works out how much pasta to cook.
 
 ```js
 import { Stratox } from 'stratox';
 
-function Ingredients({ props, view, html }) {
-  const scale = props.doubled ? 2 : 1;
+function addServing(props) {
+  props.servings += 1;
+}
 
+function Ingredients({ props, view, html }) {
   return html`
-    <h2>Ingredients for ${2 * scale}</h2>
-    <ul>
-      <li>${200 * scale} g pasta</li>
-      <li>${2 * scale} tomatoes</li>
-    </ul>
-    <button type="button" ${view.on('click', (data) => {
-      data.doubled = !data.doubled;
-    })}>${props.doubled ? 'Reset' : 'Double'}</button>
+    <p>Cook ${props.servings * 100} g of pasta for ${props.servings} people.</p>
+    <button type="button" ${view.on('click', addServing)}>Add a serving</button>
   `;
 }
 
 const recipe = new Stratox('#ingredients');
-recipe.view(Ingredients, { doubled: false });
+recipe.view(Ingredients, { servings: 2 });
 recipe.execute();
 ```
 
-The event callback receives the component’s props as `data`. Clicking the button changes those props and updates the ingredients in place. The rest of the page stays untouched.
+Click **Add a serving** and the quantity goes from 200 g to 300 g. `addServing` changes `props.servings`, and Stratox updates the text in place. The rest of the page stays untouched.
 
-## Forms with rows people can add
+Inside `${...}` you can use ordinary JavaScript expressions. The `html` tag escapes the text you insert.
+
+## Build dynamic forms with JavaScript or JSON
 
 The form builder can render a list of guests with buttons to add and remove rows. Start with a form element.
 
@@ -52,7 +56,9 @@ The form builder can render a list of guests with buttons to add and remove rows
 <form id="guests"></form>
 ```
 
-Describe one guest’s fields in a `group`. Stratox repeats them for each guest.
+### Build a form in JavaScript
+
+Describe one guest’s fields in a group. Turn on `controls` to let people add or remove guests and `nestedNames` to give each input a name like `guests[0][name]`.
 
 ```js
 import { Stratox, StratoxTemplate } from 'stratox';
@@ -60,19 +66,54 @@ import { Stratox, StratoxTemplate } from 'stratox';
 Stratox.setConfigs({ handlers: { fields: StratoxTemplate } });
 
 const form = new Stratox('#guests');
-form.form('guests', {
-  type: 'group',
-  label: 'Guests',
-  config: { nestedNames: true, controls: true },
-  fields: {
+form.form('guests')
+  .setType('group')
+  .setLabel('Guests')
+  .setConfig({ nestedNames: true, controls: true })
+  .setFields({
     name: { type: 'text', label: 'Name' },
     dietaryNeeds: { type: 'text', label: 'Dietary needs' },
-  },
-});
+  });
 form.execute();
 ```
 
-`form.getValues()` stays up to date as people type. Here’s what it returns for two guests.
+### Load a saved form and its answers
+
+A form definition is plain data, so you can save it as JSON alongside answers. For example, `guests.json` could contain the following.
+
+```json
+{
+  "fields": {
+    "guests": {
+      "type": "group",
+      "label": "Guests",
+      "config": { "nestedNames": true, "controls": true },
+      "fields": {
+        "name": { "type": "text", "label": "Name" },
+        "dietaryNeeds": { "type": "text", "label": "Dietary needs" }
+      }
+    }
+  },
+  "answers": {
+    "guests": [{ "name": "Ada", "dietaryNeeds": "Vegetarian" }]
+  }
+}
+```
+
+Keep the setup through `const form = new Stratox('#guests');` and replace the rest with the code below. Load field definitions from a trusted source, since labels can contain HTML.
+
+```js
+const response = await fetch('./guests.json');
+const { fields, answers } = await response.json();
+
+for (const [name, field] of Object.entries(fields)) {
+  form.form(name, field);
+}
+form.setValues(answers);
+form.execute();
+```
+
+Ada’s row is already filled in when the form opens. Values stay current as people type. After adding Sam, `JSON.stringify(form.getValues())` gives you the data to save.
 
 ```json
 {
@@ -83,7 +124,9 @@ form.execute();
 }
 ```
 
-Groups can contain other groups, and Stratox handles the row indices and input names, such as `guests[0][name]`. The field definition is plain data, so it can also come from a server as JSON.
+Your app can save this JSON separately from the field definitions. To resume editing, parse the saved JSON and pass the resulting object to `setValues()`.
+
+Need more than a guest list? You can nest groups to give each guest their own list of workshops, or use a component of your own as a field.
 
 ## Learn more
 

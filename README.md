@@ -7,7 +7,7 @@
 
 Stratox is a template engine for the site you already have. If you can write a JavaScript function that returns HTML, you can write a Stratox component. Use your own functions and expressions right in the markup. Stratox updates the element you choose and leaves the rest of the page alone.
 
-**Build forms that follow the shape of your data.** Define the fields in JavaScript or JSON, fill them with saved answers and read the edited values back in the same structure. Even when people add or remove whole groups of fields, Stratox keeps the names you chose and handles the numbering for you.
+**Build forms that follow the shape of your data.** Define the fields in JavaScript or JSON, fill them with saved answers and read the edited values back in the same structure. The names you choose carry through to the HTML and the data your server receives.
 
 ## Installation
 
@@ -130,9 +130,11 @@ Your app can save this JSON separately from the field definitions. To resume edi
 
 Need more than a guest list? You can nest groups to give each guest their own list of workshops, or use a component of your own as a field.
 
-### Field names that follow your data
+### Name your fields once
 
-You choose the group and field names in JavaScript or JSON. With `nestedNames: true`, Stratox uses those names in the HTML and fills in the row numbers for you. If you submit the guest form with a regular POST, the browser sends these name and value pairs.
+Use the field names your backend already expects. Define a field called `email` in JavaScript or JSON and the input gets `name="email"`. You can read its value as `form.getValues().email` or submit the form and receive it as `email` on the server. There’s no second set of names to translate.
+
+The same convention applies to repeating groups. In the guest form, `nestedNames: true` adds the group name and row number to each field name. Here’s what the browser sends in a regular POST.
 
 ```text
 guests[0][name] = Ada

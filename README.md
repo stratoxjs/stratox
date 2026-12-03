@@ -58,7 +58,7 @@ The form builder can render a list of guests with buttons to add and remove rows
 
 ### Build a form in JavaScript
 
-Describe one guest’s fields in a group. Turn on `controls` to let people add or remove guests and `nestedNames` to give each input a name like `guests[0][name]`.
+Describe one guest’s fields in a group. Turn on `controls` to let people add or remove guests.
 
 ```js
 import { Stratox, StratoxTemplate } from 'stratox';
@@ -127,6 +127,21 @@ Ada’s row is already filled in when the form opens. Values stay current as peo
 Your app can save this JSON separately from the field definitions. To resume editing, parse the saved JSON and pass the resulting object to `setValues()`.
 
 Need more than a guest list? You can nest groups to give each guest their own list of workshops, or use a component of your own as a field.
+
+### Field names that follow your data
+
+You choose the group and field names in JavaScript or JSON. With `nestedNames: true`, Stratox uses those names in the HTML and fills in the row numbers for you. If you submit the guest form with a regular POST, the browser sends these name and value pairs.
+
+```text
+guests[0][name] = Ada
+guests[0][dietaryNeeds] = Vegetarian
+guests[1][name] = Sam
+guests[1][dietaryNeeds] = No nuts
+```
+
+Remove Ada and Sam’s name and dietary needs move together from row 1 to row 0. You never have to renumber the inputs yourself.
+
+A backend that understands bracketed field names, such as PHP, reads these pairs as the same nested guest list you get from `form.getValues()`.
 
 ## Learn more
 

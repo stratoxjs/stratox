@@ -3,11 +3,13 @@
 [![npm](https://img.shields.io/npm/v/stratox)](https://www.npmjs.com/package/stratox)
 [![license](https://img.shields.io/npm/l/stratox)](LICENSE)
 
-Let readers adjust a recipe to the number of people at the table. Let guests return to a half-finished registration form and pick up where they left off.
+**Make your site dynamic, one element at a time.**
 
-Stratox is a JavaScript template engine for adding interactions like these to a page you already have. Choose an element, write a function that returns HTML, and let Stratox update that part of the page when the data changes.
+Stratox is a template engine for the site you already have. If you can write a JavaScript function that returns HTML, you can write a Stratox component. Use your own functions and expressions right in the markup. Stratox updates the element you choose and leaves the rest of the page alone.
 
-The built-in form builder lets you design a form in JavaScript or load it from JSON. You can use the same form for a new registration or fill it with someone’s saved answers.
+**Build forms that follow the shape of your data.** Define the fields in JavaScript or JSON, fill them with saved answers and read the edited values back in the same structure. Even when people add or remove whole groups of fields, Stratox keeps the names you chose and handles the numbering for you.
+
+## Installation
 
 ```bash
 npm install stratox

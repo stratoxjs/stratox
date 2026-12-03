@@ -134,19 +134,45 @@ Need more than a guest list? You can nest groups to give each guest their own li
 
 Use the field names your backend already expects. Stratox carries the names you choose in JavaScript or JSON through to the HTML and the submitted values.
 
-For example, add an email field before calling `form.execute()`.
+A registration form can ask for a contact email and an email for each guest. Both fields can be called `email`. Where you put the field determines where you’ll find the answer.
+
+In the JavaScript example above, keep the setup through `const form = new Stratox('#guests');` and replace the rest with this code.
 
 ```js
-form.form('email').setLabel('Email').setAttr({ type: 'email' });
+form.form('email').setLabel('Contact email').setAttr({ type: 'email' });
+
+form.form('guests')
+  .setType('group')
+  .setLabel('Guests')
+  .setConfig({ nestedNames: true, controls: true })
+  .setFields({
+    email: { type: 'text', label: 'Guest email', attr: { type: 'email' } },
+  });
+
+form.execute();
 ```
 
-The input has the same name you’d give it by hand.
+With two guests, the inputs have these names.
 
 ```html
 <input type="email" name="email">
+<input type="email" name="guests[0][email]">
+<input type="email" name="guests[1][email]">
 ```
 
-Read the address with `form.getValues().email` or submit the form and receive it as `email` on the server. There’s no second set of names to translate.
+A regular form submission sends each address under the name shown above. In JavaScript, `form.getValues()` returns the same information as an object.
+
+```json
+{
+  "email": "contact@example.com",
+  "guests": [
+    { "email": "ada@example.com" },
+    { "email": "sam@example.com" }
+  ]
+}
+```
+
+With `nestedNames: true`, Stratox keeps the guest numbers in sync as people add or remove rows. The contact email stays at the top level.
 
 ## Learn more
 

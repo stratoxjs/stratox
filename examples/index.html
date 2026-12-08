@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stratox examples</title>
+  <link rel="stylesheet" href="./assets/form-builder.css">
+  <link rel="stylesheet" href="./assets/examples.css">
+</head>
+<body>
+  <main>
+    <h1>Stratox examples</h1>
+    <p>
+      Plain HTML pages that load Stratox as ES modules from <code>dist/</code>, with no bundler. Build the
+      library once with <code>npm run build</code> (the source in <code>src/</code> is TypeScript). The pages
+      load JSON files with <code>fetch()</code>, so serve the repository folder with any static web server
+      instead of opening the files directly, for example <code>python3 -m http.server 8000</code> in the
+      repository root, then open <code>http://localhost:8000/examples/</code>.
+    </p>
+    <ul>
+      <li>
+        <a href="./json-form/">A form built from JSON</a>: a whole form from <code>form.json</code> and
+        <code>values.json</code>, with group fields nested three levels, components, and the data a backend receives.
+      </li>
+      <li>
+        <a href="./json-page/">A static page with parts from JSON</a>: two dynamic islands described by
+        <code>page.json</code>, one with a component loaded by name on demand.
+      </li>
+    </ul>
+  </main>
+</body>
+</html>

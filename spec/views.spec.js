@@ -1,5 +1,6 @@
 import { expect, test, it } from 'vitest'
 import Stratox from '../src/Stratox';
+import { html, raw } from '../src/index';
 import PreComponent from './PreComponent';
 
 Stratox.setConfigs({
@@ -20,9 +21,23 @@ function myTestComponentPartial({ props, view }) {
   return `${out1}${out2}`;
 }
 
+/**
+ * Run execute() and wait for its callback, which is called once the views are built.
+ * execute() returns the output string, not a promise, so the callback resolves one instead.
+ * @param  {Stratox} stratox
+ * @return {Promise<string>} the response at the time the callback ran
+ */
+function executeAndWait(stratox) {
+  return new Promise((resolve) => {
+    stratox.execute(() => {
+      resolve(stratox.getResponse());
+    });
+  });
+}
+
 function myTestComponentBlock({ props }) {
-  const { output, view } = this.block({ test: myTestComponent }, props);
-  return `${output}${view.execute()}`;
+  const block = this.block({ test: myTestComponent }, props);
+  return html`${block}${raw(block.view.execute())}`;
 }
 
 test('Component 1', () => {
@@ -72,8 +87,12 @@ test('Blocks', () => {
     title: 'hello',
     desc: 'World',
   });
-  const length = stratox.execute().length;
-  expect(length > 40 && length < 48).toBe(true);
+  const response = stratox.execute();
+
+  // The block's element id is "stratox-", a random string and the global view count
+  const wrapper = /^<div id="stratox-[a-z0-9]*-\d+"><\/div>/;
+  expect(response).toMatch(wrapper);
+  expect(response.replace(wrapper, '')).toBe('helloWorld');
 });
 
 test('Pre loaded component', () => {
@@ -84,16 +103,13 @@ test('Pre loaded component', () => {
 );
 
 test('Async loaded component', async () => {
-    const stratox = new Stratox();
-    stratox.view("AsyncComponent", { title: "HasAsyncLoaded" });
-    stratox.execute(() => {
-      // Wait for results
-      expect(stratox.getResponse()).toBe("HasAsyncLoaded");
-    });
-  }
-);
+  const stratox = new Stratox();
+  stratox.view("AsyncComponent", { title: "HasAsyncLoaded" });
+  const response = await executeAndWait(stratox);
+  expect(response).toBe("HasAsyncLoaded");
+}, 1000);
 
-test('Update view from a service provider', async(done) => {
+test('Update view from a service provider', async () => {
   const stratox = new Stratox();
   stratox.container().set("count", 10);
   stratox.view(({ props, update, view, count }) => {
@@ -110,11 +126,8 @@ test('Update view from a service provider', async(done) => {
     return props.test;
   }, { test: 1 });
 
-  stratox.execute(() => {
-    // Wait for results
-    expect(stratox.getResponse()).toBe("12");
-  });
-  
-});
+  const response = await executeAndWait(stratox);
+  expect(response).toBe("12");
+}, 1000);
 
 

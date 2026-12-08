@@ -1,0 +1,38 @@
+{
+  "name": "Static Sites Day",
+  "category": "tech",
+  "public": "yes",
+  "days": [
+    {
+      "date": "2026-11-12",
+      "theme": "Plain pages, made dynamic",
+      "sessions": [
+        {
+          "time": "09:00",
+          "title": "Forms from JSON",
+          "level": "intro",
+          "topics": ["js", "ux"],
+          "speakers": [
+            { "name": "Ada", "email": "ada@example.com", "bio": "Builds forms for a living." },
+            { "name": "Linus", "email": "linus@example.com" }
+          ]
+        },
+        {
+          "time": "10:30",
+          "title": "Repeaters all the way down",
+          "level": "advanced",
+          "topics": ["js"],
+          "speakers": [{ "name": "Grace", "email": "grace@example.com" }]
+        }
+      ]
+    },
+    {
+      "date": "2026-11-13",
+      "theme": "Shipping it",
+      "sessions": [
+        { "time": "09:00", "title": "No build step", "topics": ["css"] }
+      ]
+    }
+  ],
+  "notes": "Saved in a database as JSON, sent back to the page as JSON."
+}

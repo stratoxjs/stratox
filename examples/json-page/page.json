@@ -1,0 +1,34 @@
+{
+  "content": [
+    {
+      "component": "Hero",
+      "props": {
+        "title": "Plain HTML, dynamic parts",
+        "text": "This block, the list and the counter come from page.json. The rest of the page is static HTML."
+      }
+    },
+    {
+      "component": "FeatureList",
+      "props": {
+        "title": "Why JSON",
+        "items": ["Saved in any database", "Sent by any backend", "No build step on the page"]
+      }
+    },
+    {
+      "component": "Counter",
+      "props": { "label": "Likes", "count": 3 }
+    }
+  ],
+  "prices": [
+    {
+      "component": "PriceTable",
+      "props": {
+        "title": "Plans, loaded on demand",
+        "plans": [
+          { "name": "Starter", "price": "0 kr", "features": ["One site", "Forms from JSON"] },
+          { "name": "Team", "price": "99 kr", "features": ["Ten sites", "Forms from JSON", "Support"] }
+        ]
+      }
+    }
+  ]
+}

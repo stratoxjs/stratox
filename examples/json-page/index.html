@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stratox example: a static page with parts from JSON</title>
+  <link rel="stylesheet" href="../assets/form-builder.css">
+  <link rel="stylesheet" href="../assets/examples.css">
+  <style>
+    .island { border: 1px dashed var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+    .island::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.75rem; }
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+    .plan { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+    .price { font-size: 1.4rem; font-weight: 700; margin: 0; }
+  </style>
+</head>
+<body>
+  <header class="page">
+    <a href="../">All examples</a>
+    <h1>A static page with parts from JSON</h1>
+    <p>
+      This text is plain HTML. The two dashed boxes are made dynamic by Stratox from page.json:
+      the first with components registered on this page, the second with a component that is
+      loaded by name from the <code>directory</code> config when the JSON asks for it.
+    </p>
+  </header>
+
+  <main>
+    <div id="content" class="island" data-label="#content, from page.json">Loading...</div>
+    <p>More static HTML between the two dynamic parts.</p>
+    <div id="prices" class="island" data-label="#prices, component loaded on demand">Loading...</div>
+  </main>
+
+  <footer class="page">Static footer.</footer>
+
+  <script type="module">
+    import { Stratox } from '../../dist/index.js';
+
+    // Components the JSON may name. Functions cannot travel in JSON, so they live in the page
+    // (or in files under the "directory" config, see PriceTable below).
+    Stratox.setComponent('Hero', ({ props, html }) => html`
+      <section><h2>${props.title}</h2><p>${props.text}</p></section>
+    `);
+    Stratox.setComponent('FeatureList', ({ props, html }) => html`
+      <section>
+        <h2>${props.title}</h2>
+        <ul>${props.items.map((item) => html`<li>${item}</li>`)}</ul>
+      </section>
+    `);
+    Stratox.setComponent('Counter', ({ props, view, html }) => {
+      // bind() renders the view again after changing the data
+      const addOne = view.bind((data) => { data.count += 1; });
+      return html`<p>${props.label}: <strong>${props.count}</strong> <button type="button" onclick="${addOne}">+1</button></p>`;
+    });
+
+    // Components that are not registered are imported from this folder by name: "PriceTable"
+    // loads components/PriceTable.js. The import runs inside the library, so give a full URL.
+    Stratox.setConfigs({ directory: new URL('./components/', window.location.href).href });
+
+    const response = await fetch('./page.json');
+    const page = await response.json();
+
+    /**
+     * Render a list of { component, props } from the JSON into one element.
+     * The "#block0" suffix gives each block its own name, so one component can be used twice.
+     * @param  {string} selector
+     * @param  {array}  blocks
+     * @return {Stratox}
+     */
+    function renderBlocks(selector, blocks) {
+      const island = new Stratox(selector);
+      blocks.forEach(({ component, props }, index) => island.view(`${component}#block${index}`, props));
+      island.execute();
+      return island;
+    }
+
+    renderBlocks('#content', page.content);
+    const prices = renderBlocks('#prices', page.prices);
+    // ready() resolves once the component loaded from the directory has rendered
+    prices.ready().catch((error) => {
+      document.getElementById('prices').textContent = `Could not load: ${error.message}`;
+    });
+  </script>
+</body>
+</html>
